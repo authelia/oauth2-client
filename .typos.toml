@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 Authelia
+#
+# SPDX-License-Identifier: Apache-2.0
+
+[default]
+locale = "en-us"
+extend-ignore-re = [
+    # base64url values in tests (SHA-256 digests and longer opaque tokens)
+    "\"[A-Za-z0-9_-]{43,}\"",
+]
+
+[default.extend-words]
+# CBOR Object Signing and Encryption
+COSE = "COSE"
+# go-jose Encrypter interface
+Encrypter = "Encrypter"
+encrypter = "encrypter"
+# Redis SET option
+EXAT = "EXAT"
+
+[files]
+ignore-hidden = false
+extend-exclude = [
+    ".git/",
+    "go.sum",
+]

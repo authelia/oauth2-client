@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Authelia
+#
+# SPDX-License-Identifier: Apache-2.0
+
+.idea
+.DS_Store
+.bin
+*.test
+*.out
+go.work
+
+# Local copies of the specifications
+specs

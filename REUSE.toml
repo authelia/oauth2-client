@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Authelia
+#
+# SPDX-License-Identifier: Apache-2.0
+
+version = 1
+
+SPDX-PackageName = "Authelia OAuth 2.0 Client"
+SPDX-PackageSupplier = "Authelia <team@authelia.com>"
+SPDX-PackageDownloadLocation = "https://github.com/authelia/oauth2-client"
+
+[[annotations]]
+path = "**"
+precedence = "closest"
+
+[[annotations]]
+path = [
+	".github/assets/**",
+	".renovaterc",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Authelia"
+SPDX-License-Identifier = "Apache-2.0"

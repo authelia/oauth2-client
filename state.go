@@ -1,0 +1,185 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
+package oauth2
+
+import (
+	"encoding/base64"
+	"fmt"
+	"io"
+	"log/slog"
+	"slices"
+	"strings"
+	"time"
+)
+
+// State is what must be known about an authorization request to accept its response. The caller stores it after
+// [Client.Authorize] and gives it back with the response, which may be to another process, so its JSON form is stable.
+//
+// The library cannot enforce that a State is used only once. The caller must bind it to the browser which the request is
+// for, for example with a cookie or a server side session, and delete it before it handles the callback.
+//
+// Warning: a State marshals its secrets to JSON, so that it can be stored. It is redacted when it is formatted or is
+// itself the value which is logged, but a struct, slice or map which has one must not be logged with a JSON handler.
+type State struct {
+	// Version is the version of this format, which is that of the content: 1, plus 1 with a DPoPThumbprint, plus 2 with
+	// a ResponseMode which is a signed one, such as [ResponseModeQueryJWT], plus 4 with a RequiredACR, plus 8 with a
+	// MaxAge, plus 16 with AuthTimeRequired, plus 32 with a RequiredSubject and plus 64 with a ResponseType. So it is 2
+	// with only the first, 3 with only the second and 4 with both. A state with another is refused, so a release which
+	// does not know one of them, or a state which has lost or gained one, does not go on.
+	Version int `json:"version"`
+
+	// Issuer is the issuer identifier of the authorization server which the request was made to.
+	Issuer string `json:"issuer"`
+
+	// ClientID is the identifier of the client which made the request.
+	ClientID string `json:"client_id"`
+
+	// RedirectURI is the redirect URI of the request.
+	RedirectURI string `json:"redirect_uri"`
+
+	// State is the value of the 'state' parameter.
+	State string `json:"state"`
+
+	// Nonce is the value of the 'nonce' parameter, which is empty unless the scopes include 'openid'.
+	Nonce string `json:"nonce,omitempty"`
+
+	// ResponseType is the 'response_type' of the request, such as [ImplicitIDToken] or [HybridCodeIDToken], which says what
+	// the response must have. It is empty for the Authorization Code Flow.
+	ResponseType string `json:"response_type,omitempty"`
+
+	// CodeVerifier is the PKCE code verifier, which is empty when the ResponseType has no code.
+	CodeVerifier string `json:"code_verifier,omitempty"`
+
+	// Scopes are the scopes which were requested.
+	Scopes []string `json:"scopes,omitempty"`
+
+	// Resources are the resource indicators which were requested.
+	Resources []string `json:"resources,omitempty"`
+
+	// ResponseMode is the response mode of the request, which says how the response is expected to be delivered and
+	// whether it must be signed.
+	ResponseMode ResponseMode `json:"response_mode"`
+
+	// IssuerRequired reports that the response must have the 'iss' parameter.
+	IssuerRequired bool `json:"issuer_required,omitempty"`
+
+	// RequiredACR are the Authentication Context Class References one of which the ID Token must have. It is empty when
+	// there is no requirement.
+	RequiredACR []string `json:"required_acr,omitempty"`
+
+	// MaxAge is the maximum age in seconds of the authentication of the end user, or nil when none was requested.
+	MaxAge *int64 `json:"max_age,omitempty"`
+
+	// AuthTimeRequired reports that the ID Token must have the 'auth_time' claim, as the 'claims' parameter requested it as
+	// an Essential Claim.
+	AuthTimeRequired bool `json:"auth_time_required,omitzero"`
+
+	// RequiredSubject is the 'sub' claim which the ID Token must have, as the 'claims' parameter requested that value or
+	// the 'id_token_hint' has it. It is empty when there is no requirement.
+	RequiredSubject string `json:"required_subject,omitempty"`
+
+	// CreatedAt is when the request was made.
+	CreatedAt time.Time `json:"created_at"`
+
+	// ExpiresAt is when the response is no longer accepted.
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// DPoPThumbprint is the [DPoPKey.Thumbprint] of the key to which the code is bound, DPoP of RFC 9449, and with which
+	// it is exchanged, or is empty without [Config.DPoP]. It is not a secret.
+	DPoPThumbprint string `json:"dpop_thumbprint,omitempty"`
+}
+
+// Format implements [fmt.Formatter], writing the output of [State.String] for every verb, so that no verb prints the
+// state, nonce or code verifier.
+func (s State) Format(state fmt.State, _ rune) {
+	_, _ = io.WriteString(state, s.String())
+}
+
+// LogValue implements [slog.LogValuer] with the output of [State.String]. A JSON handler would otherwise write every
+// field.
+func (s State) LogValue() slog.Value {
+	return slog.StringValue(s.String())
+}
+
+// String implements [fmt.Stringer]. It has only the issuer, client ID, expiry and scopes, so that it is safe to log.
+func (s State) String() string {
+	return "State{issuer: " + SanitizeServerText(s.Issuer) + ", client_id: " + SanitizeServerText(s.ClientID) +
+		", expires_at: " + s.ExpiresAt.Format(time.RFC3339) +
+		", scopes: [" + SanitizeServerText(strings.Join(s.Scopes, " ")) + "]}"
+}
+
+// GoString implements [fmt.GoStringer] with the output of [State.String].
+func (s State) GoString() string {
+	return s.String()
+}
+
+func (s State) formatVersion() int {
+	return formatVersion(s.DPoPThumbprint != "", s.ResponseMode.signed(), len(s.RequiredACR) > 0, s.MaxAge != nil,
+		s.AuthTimeRequired, s.RequiredSubject != "", s.ResponseType != "")
+}
+
+func (s State) hasValues() bool {
+	return !slices.Contains([]string{s.State, s.RedirectURI, string(s.ResponseMode)}, "") && (s.CodeVerifier != "" || !s.flow().code)
+}
+
+func (s State) flow() flow {
+	return flows[s.ResponseType]
+}
+
+func (s State) requirements() requirements {
+	return requirements{acr: s.RequiredACR, maxAge: s.MaxAge, authTime: s.AuthTimeRequired, subject: s.RequiredSubject}
+}
+
+func (c *Client) newState(redirectURI string, options *authorizeOptions, issuerRequired bool, key *DPoPKey) (state State, err error) {
+	// The time is made UTC, which also removes the monotonic reading, so that a stored State is equal to the original.
+	now := c.config.Clock().UTC()
+
+	state = State{
+		Issuer:           c.config.Issuer,
+		ClientID:         c.config.ClientID,
+		RedirectURI:      redirectURI,
+		Scopes:           options.scopes,
+		Resources:        options.resources,
+		ResponseMode:     options.responseMode,
+		ResponseType:     options.responseType,
+		IssuerRequired:   issuerRequired,
+		RequiredACR:      options.required.acr,
+		MaxAge:           options.required.maxAge,
+		AuthTimeRequired: options.required.authTime,
+		RequiredSubject:  options.required.subject,
+		CreatedAt:        now,
+		ExpiresAt:        now.Add(c.config.StateLifetime),
+		DPoPThumbprint:   key.Thumbprint(),
+	}
+	state.Version = state.formatVersion()
+
+	if state.State, err = c.randomValue(); err != nil {
+		return State{}, err
+	}
+
+	if options.openID() {
+		if state.Nonce, err = c.randomValue(); err != nil {
+			return State{}, err
+		}
+	}
+
+	if state.flow().code {
+		if state.CodeVerifier, err = c.randomValue(); err != nil {
+			return State{}, err
+		}
+	}
+
+	return state, nil
+}
+
+func (c *Client) randomValue() (string, error) {
+	value := make([]byte, randomBytes)
+
+	if _, err := io.ReadFull(c.config.Rand, value); err != nil {
+		return "", fmt.Errorf("failed to read random data: %w", err)
+	}
+
+	return base64.RawURLEncoding.EncodeToString(value), nil
+}

@@ -1,0 +1,70 @@
+// SPDX-FileCopyrightText: 2026 Authelia
+//
+// SPDX-License-Identifier: Apache-2.0
+
+package oauth2_test
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"authelia.com/client/oauth2"
+)
+
+func TestExampleBrowserStates(t *testing.T) {
+	bind := func(t *testing.T, states *browserStates, value string) *http.Cookie {
+		t.Helper()
+
+		recorder := httptest.NewRecorder()
+		states.bind(recorder, oauth2.State{State: value, ExpiresAt: time.Now().Add(time.Minute)})
+
+		cookies := recorder.Result().Cookies()
+		require.Len(t, cookies, 1)
+
+		return cookies[0]
+	}
+
+	take := func(states *browserStates, value string, cookies ...*http.Cookie) bool {
+		request := httptest.NewRequest(http.MethodGet, "/callback", nil)
+		for _, cookie := range cookies {
+			request.AddCookie(cookie)
+		}
+
+		state, ok := states.take(httptest.NewRecorder(), request, value)
+
+		return ok && state.State == value
+	}
+
+	t.Run("ShouldKeepTheFlowsOfTwoTabs", func(t *testing.T) {
+		states := &browserStates{}
+		first, second := bind(t, states, "first"), bind(t, states, "second")
+
+		assert.True(t, take(states, "first", first, second))
+		assert.True(t, take(states, "second", first, second))
+	})
+
+	t.Run("ShouldUseAFlowOnce", func(t *testing.T) {
+		states := &browserStates{}
+		cookie := bind(t, states, "first")
+
+		assert.True(t, take(states, "first", cookie))
+		assert.False(t, take(states, "first", cookie))
+	})
+
+	t.Run("ShouldRefuseTheFlowOfAnotherBrowser", func(t *testing.T) {
+		states := &browserStates{}
+		attacker, victim := bind(t, states, "attacker"), bind(t, states, "victim")
+		forged := &http.Cookie{Name: attacker.Name, Value: victim.Value}
+
+		assert.False(t, take(states, "attacker"))
+		assert.False(t, take(states, "attacker", victim))
+		assert.False(t, take(states, "attacker", forged))
+		assert.True(t, take(states, "attacker", attacker))
+		assert.True(t, take(states, "victim", victim))
+	})
+}
