@@ -148,6 +148,7 @@ func (c *Client) finishCallback(ctx context.Context, state State, parameters url
 	if !state.flow().code {
 		result := c.newResult(state, answer.token)
 		result.setSignIn(state, first)
+		result.SessionState = answer.sessionState
 
 		return result, nil
 	}
@@ -181,6 +182,7 @@ func (c *Client) finishCallback(ctx context.Context, state State, parameters url
 	}
 
 	result.setSignIn(state, validated)
+	result.SessionState = answer.sessionState
 
 	return result, nil
 }
@@ -293,13 +295,19 @@ func (c *Client) checkResponse(state State, parameters url.Values) (answer autho
 	}
 
 	if parameters.Get(paramError) != "" {
-		return answer, &ServerError{
+		serverError := &ServerError{
 			Endpoint:    EndpointAuthorization,
 			Code:        SanitizeServerText(parameters.Get(paramError)),
 			Description: SanitizeServerText(parameters.Get(paramErrorDescription)),
 			URI:         SanitizeServerText(parameters.Get(paramErrorURI)),
 			Hint:        SanitizeServerText(parameters.Get(paramErrorHint)),
 		}
+
+		if requestedOpenID(state) {
+			serverError.SessionState = readSessionState(parameters)
+		}
+
+		return answer, serverError
 	}
 
 	return c.readAnswer(state, parameters)

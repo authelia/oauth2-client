@@ -12,8 +12,8 @@ import (
 // only the values which this package uses. Its JSON form has only the values which are present and the issuer, so that it
 // can be stored and used as [Config.Metadata].
 //
-// The exception is a DeviceAuthorizationEndpoint, RevocationEndpoint, IntrospectionEndpoint or EndSessionEndpoint which
-// is not secure, or, with mutual TLS, an alias of one of the first three in MTLSEndpointAliases. Resolution lets it
+// The exception is a DeviceAuthorizationEndpoint, RevocationEndpoint, IntrospectionEndpoint, EndSessionEndpoint or
+// CheckSessionIframe which is not secure, or, with mutual TLS, an alias of one of the first three in MTLSEndpointAliases. Resolution lets it
 // through and [NewClient] refuses it, so it must be cleared before the metadata is reused. Without mutual TLS the
 // aliases are not checked at all.
 type Metadata struct {
@@ -57,6 +57,11 @@ type Metadata struct {
 	// Logout 1.0, so it has no mutual TLS alias. Resolution does not check the URL, so that one which is not secure does
 	// not stop a login.
 	EndSessionEndpoint string `json:"end_session_endpoint,omitzero"`
+
+	// CheckSessionIframe is the URL of the page of the server which says, in a frame of the application, whether the end user
+	// is still signed in there, as defined by OpenID Connect Session Management 1.0. Resolution does not check the URL, so
+	// that one which is not secure does not stop a login.
+	CheckSessionIframe string `json:"check_session_iframe,omitzero"`
 
 	// MTLSEndpointAliases are the endpoints which a client which uses mutual TLS, see [Config.MutualTLS], uses instead
 	// of those above with the same name, as RFC 8705 Section 5 requires. An alias is enough when there is no ordinary
@@ -301,6 +306,7 @@ func (m Metadata) checkOperationURLs(allowLoopback bool) error {
 		metadataURL{metadataRevocationEndpoint, m.RevocationEndpoint},
 		metadataURL{metadataIntrospectionEndpoint, m.IntrospectionEndpoint},
 		metadataURL{metadataEndSessionEndpoint, m.EndSessionEndpoint},
+		metadataURL{metadataCheckSessionIframe, m.CheckSessionIframe},
 	)
 }
 

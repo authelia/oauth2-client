@@ -146,10 +146,14 @@ type authorizationAnswer struct {
 	code    string
 	idToken string
 	token   *Token
+
+	sessionState string
 }
 
 func (c *Client) readAnswer(state State, parameters url.Values) (answer authorizationAnswer, err error) {
 	flow := state.flow()
+
+	answer.sessionState = readSessionState(parameters)
 
 	if flow.code {
 		if answer.code = parameters.Get(paramCode); answer.code == "" {

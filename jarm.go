@@ -159,6 +159,10 @@ func responseParameters(claims Claims) (url.Values, error) {
 		parameters.Set(name, value)
 	}
 
+	if value, ok := claims[paramSessionState].(string); ok {
+		parameters.Set(paramSessionState, value)
+	}
+
 	for _, name := range answerParameters {
 		switch value := claims[name].(type) {
 		case nil:

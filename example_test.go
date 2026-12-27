@@ -15,6 +15,7 @@ import (
 	"encoding/json/v2"
 	"encoding/pem"
 	"errors"
+	"html/template"
 	"io"
 	"log"
 	"maps"
@@ -807,6 +808,87 @@ func Example_frontChannelLogout() {
 	log.Fatal(server.ListenAndServeTLS("cert.pem", "key.pem"))
 }
 
+// A page which notices that the end user has logged out of the server, OpenID Connect Session Management. The sessions are
+// those of Example_login. Most browsers now keep the server from seeing its own cookie in the frame, and it then answers
+// that something has changed although nothing has: prefer Example_backChannelLogout where the server supports it.
+func Example_sessionManagement() {
+	const redirectURI = "https://app.example.com/recheck/callback"
+
+	client, err := oauth2.NewClient(oauth2.Config{
+		Issuer:   "https://idp.example.com",
+		ClientID: "example-client",
+		Auth:     oauth2.ClientSecretBasic("replace-with-the-client-secret"),
+		Scopes:   []string{oauth2.ScopeOpenID},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	states := &browserStates{}
+	sessions := &appSessions{}
+
+	http.HandleFunc("GET /{$}", watchedPage(client, sessions))
+
+	// This asks the server, without showing anything, whether the same end user is still signed in.
+	http.HandleFunc("GET /recheck", func(w http.ResponseWriter, r *http.Request) {
+		session, ok := sessions.find(r)
+		if !ok {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+
+			return
+		}
+
+		request, err := client.Authorize(r.Context(), redirectURI, oauth2.WithPrompt(oauth2.PromptNone),
+			oauth2.WithIDTokenHint(session.result.IDToken.Raw))
+		if err != nil {
+			log.Printf("failed to ask the server again: %v", err)
+			http.Error(w, "the server is unavailable", http.StatusBadGateway)
+
+			return
+		}
+
+		states.bind(w, request.State)
+		http.Redirect(w, r, request.URL, http.StatusSeeOther)
+	})
+
+	http.HandleFunc("GET /recheck/callback", func(w http.ResponseWriter, r *http.Request) {
+		response, err := client.ReadCallback(r)
+		if err != nil {
+			log.Printf("the response could not be read: %v", err)
+			http.Error(w, "the response is invalid", http.StatusBadRequest)
+
+			return
+		}
+
+		state, ok := states.take(w, r, response.State())
+		if !ok {
+			http.Error(w, "there is no login in progress", http.StatusBadRequest)
+
+			return
+		}
+
+		// Whatever the outcome the old session ends. A new one, which has the new session state, only begins for the same end
+		// user, as the hint is compared with the new ID Token. An error such as 'login_required' is a logout.
+		result, err := response.Exchange(r.Context(), state)
+
+		sessions.take(w, r)
+
+		if err != nil {
+			log.Printf("the end user is no longer signed in at the server: %v", err)
+			signedOut(w)
+
+			return
+		}
+
+		sessions.begin(w, result)
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+	})
+
+	server := &http.Server{Addr: ":8443", ReadHeaderTimeout: 10 * time.Second}
+
+	log.Fatal(server.ListenAndServeTLS("cert.pem", "key.pem"))
+}
+
 type browserStates struct {
 	mu     sync.Mutex
 	states map[string]oauth2.State
@@ -1240,6 +1322,66 @@ func backChannelLogout(client *oauth2.Client, end func(context.Context, oauth2.L
 			// This may pass, and the server sends the token again after a 503.
 			log.Printf("a logout failed: %v", err)
 			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	}
+}
+
+func watchedPage(client *oauth2.Client, sessions *appSessions) http.HandlerFunc {
+	// The template writes both values so that they are safe where they are used.
+	page := template.Must(template.New("page").Parse(`<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Signed in</title></head>
+<body>
+<p>You are signed in.</p>
+{{ with . }}<iframe id="op" src="{{ .IframeURL }}" title="Session" hidden></iframe>
+<script>
+const check = {{ . }};
+const op = document.getElementById("op");
+const origin = new URL(check.iframe_url).origin;
+
+function ask() {
+	op.contentWindow.postMessage(check.message, origin);
+}
+
+const timer = setInterval(ask, 5000);
+
+op.addEventListener("load", ask);
+window.addEventListener("message", (event) => {
+	if (event.origin !== origin || event.source !== op.contentWindow || event.data === "unchanged") {
+		return;
+	}
+
+	clearInterval(timer);
+
+	// After an "error" nothing more is asked, as another login would not help and could repeat for ever.
+	if (event.data === "changed") {
+		location.assign("/recheck");
+	}
+});
+</script>{{ end }}
+</body>
+</html>
+`))
+
+	return func(w http.ResponseWriter, r *http.Request) {
+		session, ok := sessions.find(r)
+		if !ok {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+
+			return
+		}
+
+		// Without a check the page is the same, and does not watch.
+		check, err := client.SessionCheck(r.Context(), session.result.SessionState)
+		if err != nil {
+			log.Printf("the session at the server cannot be watched: %v", err)
+		}
+
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+
+		if err = page.Execute(w, check); err != nil {
+			log.Printf("the page could not be written: %v", err)
 		}
 	}
 }

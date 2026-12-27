@@ -216,6 +216,8 @@ const (
 	paramLogoutToken = "logout_token"
 
 	paramSessionID = "sid"
+
+	paramSessionState = "session_state"
 )
 
 const (
@@ -319,6 +321,7 @@ const (
 	metadataAuthorizationEndpoint                      = "authorization_endpoint"
 	metadataDeviceAuthorizationEndpoint                = "device_authorization_endpoint"
 	metadataEndSessionEndpoint                         = "end_session_endpoint"
+	metadataCheckSessionIframe                         = "check_session_iframe"
 	metadataIntrospectionEndpoint                      = "introspection_endpoint"
 	metadataJWKSURI                                    = "jwks_uri"
 	metadataMTLSEndpointAliases                        = "mtls_endpoint_aliases"

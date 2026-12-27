@@ -16,6 +16,7 @@ import (
 	"go/format"
 	"go/parser"
 	"go/token"
+	"html/template"
 	"io"
 	"log"
 	"maps"
@@ -770,6 +771,64 @@ func backChannelLogout(client *rp.Client, end func(context.Context, rp.LogoutTok
 	}
 }
 
+func watchedPage(client *rp.Client, sessions *appSessions) http.HandlerFunc {
+	page := template.Must(template.New("page").Parse(`<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Signed in</title></head>
+<body>
+<p>You are signed in.</p>
+{{ with . }}<iframe id="op" src="{{ .IframeURL }}" title="Session" hidden></iframe>
+<script>
+const check = {{ . }};
+const op = document.getElementById("op");
+const origin = new URL(check.iframe_url).origin;
+
+function ask() {
+	op.contentWindow.postMessage(check.message, origin);
+}
+
+const timer = setInterval(ask, 5000);
+
+op.addEventListener("load", ask);
+window.addEventListener("message", (event) => {
+	if (event.origin !== origin || event.source !== op.contentWindow || event.data === "unchanged") {
+		return;
+	}
+
+	clearInterval(timer);
+
+	// After an "error" nothing more is asked, as another login would not help and could repeat for ever.
+	if (event.data === "changed") {
+		location.assign("/recheck");
+	}
+});
+</script>{{ end }}
+</body>
+</html>
+`))
+
+	return func(w http.ResponseWriter, r *http.Request) {
+		session, ok := sessions.find(r)
+		if !ok {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+
+			return
+		}
+
+		check, err := client.SessionCheck(r.Context(), session.result.SessionState)
+		if err != nil {
+			log.Printf("the session at the server cannot be watched: %v", err)
+		}
+
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+
+		if err = page.Execute(w, check); err != nil {
+			log.Printf("the page could not be written: %v", err)
+		}
+	}
+}
+
 func frontChannelLogout(end func(context.Context, rp.LogoutToken) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -832,6 +891,7 @@ func newApplication(t *testing.T, p *testProvider, client *rp.Client, options ap
 	mux.HandleFunc("GET "+pathHome+"{$}", home(a.sessions))
 	mux.Handle("POST "+pathLogout, signOut(clients, a.sessions, a.server.URL+pathLoggedOut))
 	mux.HandleFunc("GET "+pathLoggedOut, loggedOut(clients))
+	mux.HandleFunc("GET "+pathWatched, watchedPage(client, a.sessions))
 	mux.HandleFunc("GET "+pathFrontChannelLogout, frontChannelLogout(end))
 	mux.HandleFunc("POST "+pathBackChannelLogout, a.recordDelivery(backChannelLogout(client, end), options.status))
 

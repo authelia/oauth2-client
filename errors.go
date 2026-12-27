@@ -133,6 +133,9 @@ var (
 	// and [FrontChannelLogoutFromValues] read, is refused.
 	ErrFrontChannelLogoutInvalid = errors.New("the front-channel logout is invalid")
 
+	// ErrSessionStateInvalid is returned by [Client.SessionCheck] for a session state which is empty or cannot be one.
+	ErrSessionStateInvalid = errors.New("the session state is missing or invalid")
+
 	// ErrLogoutTokenInvalid is returned when a Logout Token, or the request which should have one, is refused. Sending it
 	// again would not help, so the server is answered with status 400, and with 503 for every other error of
 	// [Client.BackChannelLogout], such as that of a key which is not known yet or of a decryption which failed.
@@ -212,6 +215,11 @@ type ServerError struct {
 
 	// Hint is the sanitized 'error_hint' value.
 	Hint string
+
+	// SessionState is the 'session_state' parameter of an authorization response which is an error, the login state of the
+	// browser at the server, for [Client.SessionCheck]: a page can watch for someone who signs in there. It is empty when the
+	// server sent none, or one which cannot be used, and without the 'openid' scope. The message of the error does not have it.
+	SessionState string
 
 	// StepUp is what the UserInfo endpoint requires of the authentication of the end user, when the Code is
 	// 'insufficient_user_authentication' and the response says it as [ReadStepUpChallenge] describes. It is for [WithStepUp].

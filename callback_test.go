@@ -155,6 +155,7 @@ func TestCallback(t *testing.T) {
 		result, err := test.client.Callback(t.Context(), state, ResponseModeFormPost, values)
 		require.NoError(t, err)
 		assert.NotNil(t, result.IDToken)
+		assert.Empty(t, result.SessionState)
 	})
 
 	t.Run("ShouldSatisfyTheRequirementsOfTheState", func(t *testing.T) {

@@ -57,6 +57,11 @@ type Result struct {
 	// Nonce is the nonce of the authorization request, which is empty when there was none or it is not known.
 	Nonce string `json:"nonce,omitempty"`
 
+	// SessionState is the 'session_state' parameter of the authorization response, the login state of the end user at the
+	// server, for [Client.SessionCheck]. A refresh does not change it. It is empty when the server sent none, or one which
+	// cannot be used, and without the 'openid' scope.
+	SessionState string `json:"session_state,omitempty"`
+
 	// AuthTime is the 'auth_time' claim of the ID Token, when the end user was originally authenticated, in seconds since
 	// the Unix epoch. It is nil when the claim is absent.
 	AuthTime *int64 `json:"auth_time,omitempty"`

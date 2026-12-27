@@ -172,6 +172,7 @@ const (
 	metadataDPoPSigningAlgValuesSupported              = "dpop_signing_alg_values_supported"
 	metadataDeviceAuthorizationEndpoint                = "device_authorization_endpoint"
 	metadataEndSessionEndpoint                         = "end_session_endpoint"
+	metadataCheckSessionIframe                         = "check_session_iframe"
 	metadataIDTokenEncryptionAlgValuesSupported        = "id_token_encryption_alg_values_supported"
 	metadataIDTokenEncryptionEncValuesSupported        = "id_token_encryption_enc_values_supported"
 	metadataIDTokenSigningAlgValuesSupported           = "id_token_signing_alg_values_supported"
@@ -206,6 +207,8 @@ const (
 	pathLoggedOut           = "/logged-out"
 	pathBackChannelLogout   = "/backchannel-logout"
 	pathFrontChannelLogout  = "/frontchannel-logout"
+	pathWatched             = "/watched"
+	pathCheckSession        = "/check_session"
 	logoutAlg               = algECDHESA256KW
 	logoutEnc               = encA256GCM
 	subject                 = "peter"

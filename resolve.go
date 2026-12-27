@@ -444,6 +444,7 @@ func mergeMetadata(discovered, overrides Metadata) Metadata {
 	m.RevocationEndpoint = cmp.Or(o.RevocationEndpoint, m.RevocationEndpoint)
 	m.IntrospectionEndpoint = cmp.Or(o.IntrospectionEndpoint, m.IntrospectionEndpoint)
 	m.EndSessionEndpoint = cmp.Or(o.EndSessionEndpoint, m.EndSessionEndpoint)
+	m.CheckSessionIframe = cmp.Or(o.CheckSessionIframe, m.CheckSessionIframe)
 
 	aliases, oa := &m.MTLSEndpointAliases, o.MTLSEndpointAliases
 	aliases.TokenEndpoint = cmp.Or(oa.TokenEndpoint, aliases.TokenEndpoint)

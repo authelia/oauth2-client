@@ -151,7 +151,7 @@ func TestSignedResponse(t *testing.T) {
 		inside, err := test.client.openAuthorizationResponse(t.Context(), state.ResponseMode, responseValues(response))
 		require.NoError(t, err)
 
-		assert.Equal(t, url.Values{paramIssuer: {test.provider.URL}, paramCode: {testCode}, paramState: {state.State}}, inside)
+		assert.Equal(t, url.Values{paramIssuer: {test.provider.URL}, paramCode: {testCode}, paramState: {state.State}, paramSessionState: {"a"}}, inside)
 	})
 
 	t.Run("ShouldNotTakeTheCodeFromOutside", func(t *testing.T) {

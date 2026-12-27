@@ -197,8 +197,8 @@
 //
 // Each logout needs the server to support it. The server also has to know a URL of the application: a back-channel
 // logout URI for BackChannelLogout, a front-channel logout URI for that one, and, when the browser is to come back, a post logout redirect URI for EndSession. An
-// application can use both, and a logout which it started then also comes back to it from the server. Session
-// management, the other logout of OpenID Connect, depends on third party cookies and is not supported.
+// application can use both, and a logout which it started then also comes back to it from the server. See
+// "Watching the session at the server" below for the last way which OpenID Connect has, session management.
 //
 // For EndSession, keep the [Result] with the session: its ID Token tells the server whose session to end, see
 // [WithIDTokenHint], which also says what the token shows to those who see URLs. The newest one is the best. A Result
@@ -260,6 +260,28 @@
 // The URI has the scheme, host and port of a redirect URI of the client. An end user who closes the page too early, or whose
 // browser blocks the frame, stays signed in, and nobody is told. Prefer [Client.BackChannelLogout], and register both when
 // the server may only support one.
+//
+// # Watching the session at the server
+//
+// With OpenID Connect Session Management a page of the application asks the server every few seconds, without a request over
+// the network, whether the end user is still signed in there. It has the page of the server in a hidden frame, and sends it
+// messages. [Client.SessionCheck] returns the URL of the frame and the message, for the SessionState of a [Result], which the
+// server sent with the login. The script is that of the application, and the example of session management has one. It must:
+//
+//   - send the message only to the origin of the frame, which also has to be allowed by the 'frame-src' of a
+//     Content-Security-Policy, and ignore every message which is not from that frame and origin;
+//   - run in a page with the origin of the redirect URI of the login, as the session state only fits that origin;
+//   - after 'changed', stop asking and send the end user to the server again with [PromptNone] and [WithIDTokenHint]. The
+//     same end user gives a new Result, whose SessionState the page then uses. Any failure of that login is a logout, and the
+//     session of the application ends;
+//   - after 'error', only stop asking. Signing in again could repeat without end.
+//
+// A page for someone who is not signed in can watch in the same way for a login at the server: [WithPrompt] with
+// [PromptNone] fails with a [ServerError], which has a SessionState too when the server sends one.
+//
+// The page of the server needs its own cookie in the frame, which many browsers block or keep apart. It may then answer
+// 'changed' each time, or not at all, so a page limits how often it signs in again, and an application does not rely on this
+// to end sessions. Prefer [Client.BackChannelLogout].
 //
 // # Finding the sessions
 //

@@ -84,6 +84,10 @@ func (c *Client) ReadCallbackValues(ctx context.Context, mode ResponseMode, para
 		}
 	}
 
+	if values, ok := parameters[paramSessionState]; ok {
+		response.parameters[paramSessionState] = slices.Clone(values)
+	}
+
 	if response.State() == "" {
 		return nil, fmt.Errorf("%w: the authorization response has no state", ErrStateMismatch)
 	}

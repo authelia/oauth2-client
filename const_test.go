@@ -27,7 +27,6 @@ const (
 	paramDeviceSecret = "device_secret"
 	paramDisplay      = "display"
 	paramLogoutHint   = "logout_hint"
-	paramSessionState = "session_state"
 )
 
 const (

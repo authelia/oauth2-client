@@ -915,3 +915,24 @@ func signJWT(key *rsa.PrivateKey, claims map[string]any) (string, error) {
 
 	return signed.CompactSerialize()
 }
+
+type userAgentState string
+
+func (s userAgentState) GetUserAgentState(context.Context, oauth2.AuthorizeRequester) (string, bool) {
+	return string(s), s != ""
+}
+
+func (p *testProvider) manageSessions(state userAgentState) {
+	p.config.SessionStateStrategy = state
+	p.config.ResponseModeParameterHandlers = append(p.config.ResponseModeParameterHandlers,
+		&oauth2.SessionStateResponseModeParameterHandler{Config: p.config})
+	p.metadata[metadataCheckSessionIframe] = p.server.URL + pathCheckSession
+}
+
+func verifySessionState(id, origin, agentState, sessionState string) bool {
+	return oauth2.VerifySessionState(id, origin, agentState, sessionState)
+}
+
+var (
+	_ oauth2.SessionStateStrategy = userAgentState("")
+)
