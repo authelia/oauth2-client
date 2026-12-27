@@ -108,7 +108,6 @@ func TestRefresh(t *testing.T) {
 			{name: "ShouldAcceptNoNonce", claims: map[string]any{claimNonce: nil}},
 			{name: "ShouldAcceptAFractionOfTheAuthTime", claims: map[string]any{ClaimAuthTime: float64(now-30) + 0.5}},
 			{name: "ShouldAcceptAnAuthTimeWhenThereWasNone", result: func(r *Result) { r.AuthTime = nil }, claims: map[string]any{ClaimAuthTime: now - 5}},
-			{name: "ShouldAcceptAnUnreadableAuthTimeWhenThereWasNone", result: func(r *Result) { r.AuthTime = nil }, claims: map[string]any{ClaimAuthTime: "yesterday"}},
 			{name: "ShouldAcceptANonceWhenThereWasNone", result: func(r *Result) { r.Nonce = "" }, claims: map[string]any{claimNonce: "another"}},
 			{
 				name:   "ShouldAcceptTheAudienceInAnotherOrder",
@@ -126,6 +125,7 @@ func TestRefresh(t *testing.T) {
 			},
 			{name: "ShouldRefuseAnotherAuthTime", claims: map[string]any{ClaimAuthTime: now - 29}, claim: ClaimAuthTime},
 			{name: "ShouldRefuseAnUnreadableAuthTime", claims: map[string]any{ClaimAuthTime: "yesterday"}, claim: ClaimAuthTime},
+			{name: "ShouldRefuseAnUnreadableAuthTimeWhenThereWasNone", result: func(r *Result) { r.AuthTime = nil }, claims: map[string]any{ClaimAuthTime: "yesterday"}, claim: ClaimAuthTime},
 			{name: "ShouldRefuseAnotherNonce", claims: map[string]any{claimNonce: "another"}, claim: claimNonce},
 			{name: "ShouldRefuseANonceWhichIsNotAString", claims: map[string]any{claimNonce: 1}, claim: claimNonce},
 		}

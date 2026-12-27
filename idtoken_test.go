@@ -241,6 +241,8 @@ func TestValidateIDTokenAuthTime(t *testing.T) {
 		authTime  any
 		notBefore time.Time
 		now       time.Time
+		required  bool
+		allow     bool
 		err       string
 	}{
 		{name: "ShouldPassAtLeeway", authTime: at(11, 59, 0), notBefore: noon, now: noon},
@@ -250,16 +252,27 @@ func TestValidateIDTokenAuthTime(t *testing.T) {
 		{name: "ShouldPassLongAfterTheRequest", authTime: at(11, 59, 0), notBefore: noon, now: noon.Add(9 * time.Minute)},
 		{name: "ShouldPassInTheFutureAtLeeway", authTime: at(12, 1, 0), notBefore: noon, now: noon},
 		{name: "ShouldRefuseInTheFutureAfterLeeway", authTime: at(12, 1, 1), notBefore: noon, now: noon, err: "is in the future"},
-		{name: "ShouldNotCheckWithoutAnOption", authTime: at(1, 0, 0), now: noon},
-		{name: "ShouldNotCheckTheFutureWithoutAnOption", authTime: at(13, 0, 0), now: noon},
+		{name: "ShouldPassAnOldTimeWithoutAnOption", authTime: at(1, 0, 0), now: noon},
+		{name: "ShouldPassAbsentWithoutAnOption", now: noon},
+		{name: "ShouldPassNullWithoutAnOption", authTime: json.RawMessage("null"), now: noon},
+		{name: "ShouldPassTheFutureAtLeewayWithoutAnOption", authTime: at(12, 1, 0), now: noon},
+		{name: "ShouldRefuseTheFutureWithoutAnOption", authTime: at(12, 1, 1), now: noon, err: "is in the future"},
+		{name: "ShouldRefuseStringWithoutAnOption", authTime: "12:00", now: noon, err: "is not a numeric date"},
+		{name: "ShouldRefuseTheFutureWhenOnlyTheClaimIsRequired", authTime: at(13, 0, 0), now: noon, required: true, err: "is in the future"},
+		{name: "ShouldAllowTheFuture", authTime: at(13, 0, 0), now: noon, allow: true},
+		{name: "ShouldAllowString", authTime: "12:00", now: noon, allow: true},
+		{name: "ShouldAllowTheFutureWhenOnlyTheClaimIsRequired", authTime: at(13, 0, 0), now: noon, required: true, allow: true},
+		{name: "ShouldNotAllowStringWhenTheClaimIsRequired", authTime: "12:00", now: noon, required: true, allow: true, err: "is not a numeric date"},
+		{name: "ShouldNotAllowTheFutureWithAnEarliestTime", authTime: at(13, 0, 0), notBefore: noon, now: noon, allow: true, err: "is in the future"},
+		{name: "ShouldNotAllowStringWithAnEarliestTime", authTime: "12:00", notBefore: noon, now: noon, allow: true, err: "is not a numeric date"},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			client := newIDTokenClient(t, keys, func(c *Config) { c.Clock = func() time.Time { return tc.now } })
+			client := newIDTokenClient(t, keys, func(c *Config) { c.Clock, c.AllowInvalidAuthTime = func() time.Time { return tc.now }, tc.allow })
 			claims := testClaims(map[string]any{claimIssuedAt: tc.now.Unix(), claimExpiry: tc.now.Add(time.Hour).Unix(), ClaimAuthTime: tc.authTime})
 
-			_, err := client.ValidateIDToken(t.Context(), signIDToken(t, keys.rsa, algRS256, claims), IDTokenOptions{Nonce: testNonce, AuthTimeNotBefore: tc.notBefore})
+			_, err := client.ValidateIDToken(t.Context(), signIDToken(t, keys.rsa, algRS256, claims), IDTokenOptions{Nonce: testNonce, AuthTimeNotBefore: tc.notBefore, RequireAuthTime: tc.required})
 
 			if tc.err != "" {
 				require.ErrorIs(t, err, ErrClaimInvalid)

@@ -63,7 +63,11 @@ type Result struct {
 	SessionState string `json:"session_state,omitempty"`
 
 	// AuthTime is the 'auth_time' claim of the ID Token, when the end user was originally authenticated, in seconds since
-	// the Unix epoch. It is nil when the claim is absent.
+	// the Unix epoch. It can be long before the sign-in at the application, when the server had a session.
+	//
+	// It is nil when the claim is absent, which a server may do unless [WithMaxAge] or an Essential Claim asks for it. The
+	// time is then unknown: do not take the time of the callback for it without accepting that the end user may have been
+	// authenticated long before. It is also nil for a claim which is not a number, with [Config.AllowInvalidAuthTime].
 	AuthTime *int64 `json:"auth_time,omitempty"`
 
 	// ACR is the 'acr' claim of the ID Token of the original authentication, the authentication context class which it

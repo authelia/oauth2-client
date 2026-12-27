@@ -274,6 +274,12 @@ type Config struct {
 	// [Client.BackChannelLogout] are made regardless.
 	AllowUntypedLogoutTokens bool
 
+	// AllowInvalidAuthTime accepts an ID Token whose 'auth_time' claim is not a number or is in the future, for a server
+	// which sends such a value. When it is false that is [ErrClaimInvalid]. With it Result.AuthTime is nil for a value
+	// which is not a number, and may be in the future, so a caller which uses it must check that. A claim which is
+	// required must still be a number, and with [WithMaxAge] it must also not be in the future.
+	AllowInvalidAuthTime bool
+
 	// AuthorizationSigningAlg is the algorithm which must sign authorization responses in a signed response mode. When
 	// empty it is selected from the metadata. It has no effect in the other modes.
 	AuthorizationSigningAlg SigningAlg

@@ -82,14 +82,15 @@ type IDTokenOptions struct {
 	// AccessToken is the access token issued with the ID Token. It is required when there is an 'at_hash' claim.
 	AccessToken string
 
-	// AuthTimeNotBefore is the earliest acceptable 'auth_time', which is then a required claim and must not be in the
-	// future. The leeway of the client is applied to both limits. The claim is not checked when this is zero.
+	// AuthTimeNotBefore is the earliest acceptable 'auth_time', which is then a required claim. The leeway of the client is
+	// applied. When this is zero the claim may be absent, but one which is not a number or is in the future is refused,
+	// unless [Config.AllowInvalidAuthTime] is set, which has no effect with this.
 	AuthTimeNotBefore time.Time
 
 	// RequiredACR are the acceptable values of the 'acr' claim. It is not checked when empty.
 	RequiredACR []string
 
-	// RequireAuthTime requires an 'auth_time' claim, whatever its time.
+	// RequireAuthTime requires an 'auth_time' claim, however long ago it is.
 	RequireAuthTime bool
 
 	// RequiredSubject is what the 'sub' claim must equal. It is not checked when empty.
@@ -143,6 +144,9 @@ func (o IDTokenOptions) GoString() string {
 // decrypted is [ErrDecryptionFailed] and one which cannot be verified is [ErrSignatureInvalid] or [ErrKeyNotFound].
 // Verification or decryption keys which cannot be obtained are [ErrKeysUnavailable], which says nothing about the token. An
 // empty Nonce without SkipNonce is [ErrOptionInvalid].
+//
+// An 'auth_time' which is not a number or is in the future is refused, also when nothing requires the claim, unless
+// [Config.AllowInvalidAuthTime] is set.
 func (c *Client) ValidateIDToken(ctx context.Context, raw string, opts IDTokenOptions) (*IDToken, error) {
 	return c.validateIDToken(ctx, raw, opts, nil)
 }
@@ -262,7 +266,7 @@ func (c *Client) checkClaims(claims Claims, alg SigningAlg, opts IDTokenOptions)
 			return checkAccessTokenHash(claims, alg, opts.AccessToken)
 		},
 		// ASVS v5.0.0-6.8.4: what was required of the authentication, by 'auth_time' and 'acr', is checked.
-		func() error { return checkAuthTime(claims, opts, now, c.config.Leeway) },
+		func() error { return c.checkAuthTime(claims, opts, now) },
 		func() error { return checkACR(claims, opts.RequiredACR) },
 	} {
 		if err := check(); err != nil {
@@ -466,20 +470,27 @@ func tokenHash(alg SigningAlg, token string) (string, bool) {
 	return base64.RawURLEncoding.EncodeToString(sum[:len(sum)/2]), true
 }
 
-func checkAuthTime(claims Claims, opts IDTokenOptions, now time.Time, leeway time.Duration) error {
+func (c *Client) checkAuthTime(claims Claims, opts IDTokenOptions, now time.Time) error {
 	bounded := !opts.AuthTimeNotBefore.IsZero()
-	if !bounded && !opts.RequireAuthTime {
+	required := bounded || opts.RequireAuthTime
+
+	if claims[ClaimAuthTime] == nil && !required {
 		return nil
 	}
 
 	authenticated, ok := claims.Time(ClaimAuthTime)
+	if !ok {
+		if c.config.AllowInvalidAuthTime && !required {
+			return nil
+		}
+
+		return claimError(ClaimAuthTime, "is not a numeric date")
+	}
 
 	switch {
-	case !ok:
-		return claimError(ClaimAuthTime, "is not a numeric date")
-	case bounded && authenticated.Before(opts.AuthTimeNotBefore.Add(-leeway)):
+	case bounded && authenticated.Before(opts.AuthTimeNotBefore.Add(-c.config.Leeway)):
 		return &unmetError{err: claimError(ClaimAuthTime, "is too long ago"), reason: ErrAuthenticationTooOld}
-	case bounded && authenticated.After(now.Add(leeway)):
+	case (bounded || !c.config.AllowInvalidAuthTime) && authenticated.After(now.Add(c.config.Leeway)):
 		return claimError(ClaimAuthTime, "is in the future")
 	}
 
