@@ -687,6 +687,50 @@
 //
 // AllowInsecureRedirectURI is for an application which cannot be reached with 'https', and not for a server.
 //
+// # OWASP ASVS
+//
+// The OWASP Application Security Verification Standard is for applications, so it is usually the application which is
+// verified, and not a library. This is here to assist the audit of an application which uses the library: it says which
+// requirements the library takes care of, where the code does so, and what is left for the application to show.
+//
+// The code has been compared with version 5.0.0. This was a review by the project, and is not a certification. A
+// comment such as the following is where the code meets a requirement, or says why it does not by default:
+//
+//	// ASVS v5.0.0-10.2.1: the 'state' is always checked, before the code is sent.
+//
+// The individual lines are annotated so that it is simple to find every one which is about a requirement. Each comment has
+// the full identifier of the requirement, with the version of the standard, so one search for it finds them all:
+//
+//	grep -rnwF --include='*.go' 'v5.0.0-10.2.1' .
+//
+// The requirements of OAuth and OpenID Connect clients, Sections 10.1, 10.2 and 10.5, are met by default as far as a library
+// can. The settings of "Servers which lack a protection" give some of that up. Those of Sections 10.4 and 10.6 are for the
+// server, and a comment with one is where the client does its part.
+//
+// Defaults to change. These requirements are not met until the application sets or avoids something:
+//
+//   - 11.6.1: 'RS256', 'RS384' and 'RS512' are accepted, as OpenID Connect servers must support 'RS256'. Set
+//     Config.PermittedSigningAlgs without them, and have the server sign with another algorithm.
+//   - 11.2.3: RSA keys of 2048 bits are accepted, and 3072 are asked for. Permit only algorithms of elliptic curves, or have
+//     the server use a larger key.
+//   - 10.3.5 and 10.4.16: tokens which are bound to a key, and authentication without a shared secret, need keys and the
+//     support of the server. Set [Config.DPoP] or [Config.MutualTLS], and use [PrivateKeyJWT] or [TLSClientAuth].
+//   - 10.4.13: a request is only pushed when the server requires it. Set [Config.RequirePAR].
+//   - 10.4.4: do not use [WithImplicitFlow] with [ImplicitIDTokenToken], a Hybrid Flow which returns an access token, or
+//     [Client.Password].
+//
+// Controls which the application owns. The library cannot see these, so no setting of it meets them alone:
+//
+//   - 10.1.2: keep the [State] in the session of the browser which began the login, and use it once, see "The state of a
+//     flow".
+//   - 6.8.1 and 10.5.2: identify the end user by the issuer and the subject together, never by an email address or a name.
+//   - 10.2.2: set [Config.SharedRedirectURI] when clients of several issuers share a redirect URI, see "More than one issuer".
+//   - 10.2.3: request only the scopes which are needed.
+//   - 10.3.1 and 10.3.2: an API checks the audience and the scopes of the access token which it is given, see
+//     "Introspection".
+//   - 11.5.1 and 12.3.2: a Config.Rand must be cryptographically secure, and a Config.HTTPClient must verify certificates.
+//   - 16.2.5: do not log what has a secret, see "Secrets and logging".
+//
 // # Departures from OpenID Connect
 //
 // A Logout Token must have the 'typ' header 'logout+jwt', which OpenID Connect Back-Channel Logout only recommends, unless

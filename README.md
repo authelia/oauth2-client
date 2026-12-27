@@ -64,8 +64,8 @@ server which does not use `net/http`, such as fasthttp, `ReadCallbackValues` tak
 
 ## Documentation
 
-The [package documentation](doc.go) says what the application must do to use the library safely; read it first. The
-complete [examples](example_test.go) are:
+The [package documentation](doc.go) says what the application must do to use the library safely; read it first. Its
+section "OWASP ASVS" has the findings of a review against that standard. The complete [examples](example_test.go) are:
 
 | Example                           | Shows                                                                      |
 | --------------------------------- | -------------------------------------------------------------------------- |
