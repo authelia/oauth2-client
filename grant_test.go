@@ -204,6 +204,7 @@ func TestGrantResult(t *testing.T) {
 		changes map[string]any
 	}{
 		{"ShouldRefuseAnIDTokenForAnotherClient", map[string]any{claimAudience: "other"}},
+		{"ShouldRefuseTheNonceOfAnotherLogin", map[string]any{claimNonce: "other"}},
 		{"ShouldRefuseAnIDTokenOfAnotherAccessToken", map[string]any{claimAccessTokenHash: "AAAAAAAAAAAAAAAAAAAAAA"}},
 	}
 

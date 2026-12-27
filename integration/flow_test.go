@@ -266,6 +266,23 @@ func TestIssuerParameter(t *testing.T) {
 	}
 }
 
+func TestDisableNonce(t *testing.T) {
+	p, client := newBasicProvider(t, func(config *rp.Config) { config.DisableNonce = true })
+
+	request, err := client.Authorize(t.Context(), redirectURI)
+	require.NoError(t, err)
+	assert.True(t, request.State.NonceDisabled)
+
+	mode, parameters, err := rp.CallbackParameters(browse(t, p, request.URL))
+	require.NoError(t, err)
+
+	result, err := client.Callback(t.Context(), request.State, mode, parameters)
+	require.NoError(t, err)
+	requireSignedIn(t, result)
+	assert.Empty(t, result.Nonce)
+	assert.NotContains(t, result.IDToken.Claims, claimNonce)
+}
+
 func TestResources(t *testing.T) {
 	t.Run("ShouldIssueATokenForTheResource", func(t *testing.T) {
 		p, client := newBasicProvider(t)

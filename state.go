@@ -25,9 +25,9 @@ import (
 type State struct {
 	// Version is the version of this format, which is that of the content: 1, plus 1 with a DPoPThumbprint, plus 2 with
 	// a ResponseMode which is a signed one, such as [ResponseModeQueryJWT], plus 4 with a RequiredACR, plus 8 with a
-	// MaxAge, plus 16 with AuthTimeRequired, plus 32 with a RequiredSubject and plus 64 with a ResponseType. So it is 2
-	// with only the first, 3 with only the second and 4 with both. A state with another is refused, so a release which
-	// does not know one of them, or a state which has lost or gained one, does not go on.
+	// MaxAge, plus 16 with AuthTimeRequired, plus 32 with a RequiredSubject, plus 64 with a ResponseType and plus 128 with
+	// NonceDisabled. So it is 2 with only the first, 3 with only the second and 4 with both. A state with another is
+	// refused, so a release which does not know one of them, or a state which has lost or gained one, does not go on.
 	Version int `json:"version"`
 
 	// Issuer is the issuer identifier of the authorization server which the request was made to.
@@ -42,8 +42,13 @@ type State struct {
 	// State is the value of the 'state' parameter.
 	State string `json:"state"`
 
-	// Nonce is the value of the 'nonce' parameter, which is empty unless the scopes include 'openid'.
+	// Nonce is the value of the 'nonce' parameter, which is empty unless the scopes include 'openid', and with
+	// NonceDisabled.
 	Nonce string `json:"nonce,omitempty"`
+
+	// NonceDisabled reports that the scopes include 'openid' and that no 'nonce' was sent, as [Config.DisableNonce] was set.
+	// Without it a State which should have a Nonce and has none is refused.
+	NonceDisabled bool `json:"nonce_disabled,omitzero"`
 
 	// ResponseType is the 'response_type' of the request, such as [ImplicitIDToken] or [HybridCodeIDToken], which says what
 	// the response must have. It is empty for the Authorization Code Flow.
@@ -118,7 +123,7 @@ func (s State) GoString() string {
 
 func (s State) formatVersion() int {
 	return formatVersion(s.DPoPThumbprint != "", s.ResponseMode.signed(), len(s.RequiredACR) > 0, s.MaxAge != nil,
-		s.AuthTimeRequired, s.RequiredSubject != "", s.ResponseType != "")
+		s.AuthTimeRequired, s.RequiredSubject != "", s.ResponseType != "", s.NonceDisabled)
 }
 
 func (s State) hasValues() bool {
@@ -153,6 +158,7 @@ func (c *Client) newState(redirectURI string, options *authorizeOptions, issuerR
 		CreatedAt:        now,
 		ExpiresAt:        now.Add(c.config.StateLifetime),
 		DPoPThumbprint:   key.Thumbprint(),
+		NonceDisabled:    options.openID() && c.config.DisableNonce,
 	}
 	state.Version = state.formatVersion()
 
@@ -161,7 +167,7 @@ func (c *Client) newState(redirectURI string, options *authorizeOptions, issuerR
 		return State{}, err
 	}
 
-	if options.openID() {
+	if options.openID() && !state.NonceDisabled {
 		// ASVS v5.0.0-10.5.1: each authentication request has a 'nonce' of its own, against a replay of an ID Token.
 		if state.Nonce, err = c.randomValue(); err != nil {
 			return State{}, err

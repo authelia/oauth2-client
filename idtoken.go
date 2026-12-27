@@ -97,6 +97,8 @@ type IDTokenOptions struct {
 
 	answer *authorizationAnswer
 
+	noNonce bool
+
 	direct bool
 }
 
@@ -251,7 +253,7 @@ func (c *Client) checkClaims(claims Claims, alg SigningAlg, opts IDTokenOptions)
 		// ASVS v5.0.0-9.2.1: 'exp' and 'nbf' are enforced.
 		func() error { return checkLifetime(claims, now, c.config.Leeway) },
 		// ASVS v5.0.0-10.5.1: the 'nonce' must be that of the request.
-		func() error { return checkNonce(claims, opts.Nonce) },
+		func() error { return cmp.Or(checkNonce(claims, opts.Nonce), checkUnaskedNonce(claims, opts.noNonce)) },
 		func() error {
 			if opts.answer != nil {
 				return checkAnswerHashes(claims, alg, opts.answer)
@@ -400,6 +402,14 @@ func checkNonce(claims Claims, expected string) error {
 	// ASVS v5.0.0-11.2.4: secrets are compared in constant time.
 	if expected != "" && subtle.ConstantTimeCompare([]byte(claims.String(claimNonce)), []byte(expected)) != 1 {
 		return claimError(claimNonce, "is absent or does not match")
+	}
+
+	return nil
+}
+
+func checkUnaskedNonce(claims Claims, refused bool) error {
+	if value := claims[claimNonce]; refused && value != nil && value != "" {
+		return claimError(claimNonce, "is there although none was sent")
 	}
 
 	return nil

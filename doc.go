@@ -672,6 +672,7 @@
 // settings of the [Config] is for a server which lacks the support, and says what is lost:
 //
 //   - AllowUndeclaredPKCE, when the metadata does not say that the server supports PKCE.
+//   - DisableNonce, when the server does not support the 'nonce' parameter. PKCE must then be supported.
 //   - AllowMissingIssuerParameter, when the authorization response has no 'iss' parameter.
 //   - AllowUntypedLogoutTokens, when a Logout Token does not have the type 'logout+jwt'.
 //   - AllowIncompleteUserInfo, when a signed UserInfo response has no 'iss' or 'aud' claim.

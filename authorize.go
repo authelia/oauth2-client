@@ -192,13 +192,25 @@ func checkAuthorize(resolved *resolvedMetadata, options *authorizeOptions, pushe
 	return resolved.idTokenKeysErr
 }
 
+func (c *Client) checkReplacedProtections(options *authorizeOptions) error {
+	switch {
+	case c.config.SharedRedirectURI && !checksIssuer(c.config, options.responseMode):
+		return fmt.Errorf("%w: Config.SharedRedirectURI needs a signed response mode with Config.AllowMissingIssuerParameter", ErrOptionInvalid)
+	// OpenID Connect Core 1.0 Sections 3.2.2.1 and 3.3.2.11 require the nonce of these flows.
+	case c.config.DisableNonce && !flows[options.responseType].codeOnly():
+		return fmt.Errorf("%w: Config.DisableNonce only allows the authorization code flow", ErrOptionInvalid)
+	default:
+		return nil
+	}
+}
+
 func (c *Client) checkProtections(resolved *resolvedMetadata, options *authorizeOptions) error {
 	if err := c.checkFAPIRequest(options); err != nil {
 		return err
 	}
 
-	if c.config.SharedRedirectURI && !checksIssuer(c.config, options.responseMode) {
-		return fmt.Errorf("%w: Config.SharedRedirectURI needs a signed response mode with Config.AllowMissingIssuerParameter", ErrOptionInvalid)
+	if err := c.checkReplacedProtections(options); err != nil {
+		return err
 	}
 
 	if resolved.tokenAuthErr != nil {

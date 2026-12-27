@@ -218,6 +218,15 @@ type Config struct {
 	// Config.Metadata.CodeChallengeMethodsSupported instead. A list without 'S256' is always refused.
 	AllowUndeclaredPKCE bool
 
+	// DisableNonce sends no 'nonce' in an OpenID Connect authentication request, for a server which does not support it. It
+	// is what binds the ID Token to the login, so without it only PKCE stops a stolen code from being used in another one.
+	// So NewClient refuses it with AllowUndeclaredPKCE, as [ErrConfigInvalid], and [Client.Authorize] refuses it with
+	// [WithImplicitFlow] and [WithHybridFlow], which must have a nonce, as [ErrOptionInvalid].
+	//
+	// State.NonceDisabled records it for the callback, which refuses a State without a nonce that does not say so, one
+	// that does when this is false, and an ID Token which has a nonce although none was sent.
+	DisableNonce bool
+
 	// RequestObjects, from [NewRequestObjects], signs the parameters of every authorization request into a request object,
 	// as defined by RFC 9101, so that they cannot be changed on the way to the server. Only the configuration turns this on:
 	// a server which requires it while this is nil is an error from [Client.Authorize].
@@ -542,9 +551,6 @@ func validateConfig(config Config) error {
 		return fmt.Errorf("%w: the discovery mode is unknown", ErrConfigInvalid)
 	case !config.ResponseMode.supported():
 		return fmt.Errorf("%w: the response mode is unknown", ErrConfigInvalid)
-	// ASVS v5.0.0-10.2.2: a response at a shared redirect URI must name its issuer, against a mix-up attack.
-	case config.SharedRedirectURI && !checksIssuer(config, config.ResponseMode):
-		return fmt.Errorf("%w: Config.SharedRedirectURI needs a signed response mode with Config.AllowMissingIssuerParameter", ErrConfigInvalid)
 	case config.RequestObjects != nil && config.RequestObjects.signer == nil:
 		return fmt.Errorf("%w: the request objects were not made by NewRequestObjects", ErrConfigInvalid)
 	}
@@ -553,11 +559,24 @@ func validateConfig(config Config) error {
 		return err
 	}
 
-	if err := cmp.Or(validateEncryption(config), validateFAPI(config)); err != nil {
+	if err := cmp.Or(validateReplacedProtections(config), validateEncryption(config), validateFAPI(config)); err != nil {
 		return err
 	}
 
 	return validateURLs(config)
+}
+
+func validateReplacedProtections(config Config) error {
+	switch {
+	// ASVS v5.0.0-10.2.2: a response at a shared redirect URI must name its issuer, against a mix-up attack.
+	case config.SharedRedirectURI && !checksIssuer(config, config.ResponseMode):
+		return fmt.Errorf("%w: Config.SharedRedirectURI needs a signed response mode with Config.AllowMissingIssuerParameter", ErrConfigInvalid)
+	// ASVS v5.0.0-10.5.1: without a nonce it is PKCE which prevents the replay, so one of them must be there.
+	case config.DisableNonce && config.AllowUndeclaredPKCE:
+		return fmt.Errorf("%w: Config.DisableNonce needs PKCE, so it cannot be used with Config.AllowUndeclaredPKCE", ErrConfigInvalid)
+	default:
+		return nil
+	}
 }
 
 func validateSigningAlgs(config Config) error {

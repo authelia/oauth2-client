@@ -168,7 +168,7 @@ func (c *Client) grantResult(ctx context.Context, resolved *resolvedMetadata, op
 		return result, nil
 	}
 
-	validation := options.required.idTokenOptions(IDTokenOptions{SkipNonce: true, AccessToken: token.AccessToken, direct: true}, options.requested)
+	validation := options.required.idTokenOptions(IDTokenOptions{SkipNonce: true, noNonce: true, AccessToken: token.AccessToken, direct: true}, options.requested)
 
 	if result.IDToken, err = c.ValidateIDToken(ctx, idToken, validation); err != nil {
 		return nil, err

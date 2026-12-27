@@ -42,7 +42,8 @@ type callbackOptions struct{}
 //
 //  1. The state is complete and is that of this client and issuer, else [ErrStateInvalid], and it has not expired, else
 //     [ErrStateExpired]. A state without the 'openid' scope which has a nonce or a requirement of the ID Token is not
-//     complete, and nor is one whose version is not that of its content, as [State] says. Then a state with a
+//     complete, nor is one with that scope and no nonce, unless State.NonceDisabled and [Config.DisableNonce] are both set,
+//     and nor is one whose version is not that of its content, as [State] says. Then a state with a
 //     DPoPThumbprint has a [Config.DPoP], else [ErrDPoPKeyMissing]; nothing has been requested at this point.
 //  2. The mode is the way the response mode of the state is delivered, else [ErrResponseModeMismatch]. 'jwt' and
 //     'query.jwt' are delivered in the query, and 'form_post.jwt' in a form post.
@@ -81,9 +82,10 @@ type callbackOptions struct{}
 //     usable algorithm or keys for an ID Token, which is [ErrMetadataUnsupported] or [ErrEndpointMissing], nor with
 //     [Config.IDTokenEncryption] when the decryption keys cannot be obtained, [ErrKeysUnavailable].
 //  14. When the 'openid' scope was requested there is an ID Token, else [ErrIDTokenMissing], which passes
-//     [Client.ValidateIDToken] with the nonce and requirements of the state. In the Hybrid Flow its 'sub' is that of the
-//     ID Token of step 12, if any, else [ErrClaimInvalid]. An end user who may meet a requirement by
-//     signing in again is [ErrAuthenticationUnmet], as is an error response of step 11 which says so.
+//     [Client.ValidateIDToken] with the nonce and requirements of the state, and has no nonce with
+//     State.NonceDisabled. In the Hybrid Flow its 'sub' is that of the ID Token of step 12, if any, else
+//     [ErrClaimInvalid]. An end user who may meet a requirement by signing in again is [ErrAuthenticationUnmet], as is
+//     an error response of step 11 which says so.
 //
 // Metadata which is not yet known is obtained before a signed response is verified, and otherwise before the code is
 // sent, which can fail with [ErrDiscoveryFailed]. An error which is that and also [ErrIssuerMismatch] is about the
@@ -171,8 +173,10 @@ func (c *Client) finishCallback(ctx context.Context, state State, parameters url
 		return nil, fmt.Errorf("%w: the token response has none", ErrIDTokenMissing)
 	}
 
-	// ASVS v5.0.0-10.5.1: the ID Token must have the nonce of the request.
-	validation := state.requirements().idTokenOptions(IDTokenOptions{Nonce: state.Nonce, AccessToken: token.AccessToken, direct: true}, state.CreatedAt)
+	// ASVS v5.0.0-10.5.1: the ID Token must have the nonce of the request, or none when the request had none.
+	validation := state.requirements().idTokenOptions(IDTokenOptions{
+		Nonce: state.Nonce, SkipNonce: state.NonceDisabled, noNonce: state.NonceDisabled, AccessToken: token.AccessToken, direct: true,
+	}, state.CreatedAt)
 
 	validated, err := c.ValidateIDToken(ctx, idToken, validation)
 	if err != nil {
@@ -234,7 +238,7 @@ func hasOpenID(scopes []string) bool {
 }
 
 func hasIDTokenRequirement(state State) bool {
-	return state.Nonce != "" || state.requirements().any()
+	return state.Nonce != "" || state.NonceDisabled || state.requirements().any()
 }
 
 func (c *Client) checkState(state State) error {
@@ -257,8 +261,8 @@ func (c *Client) checkState(state State) error {
 	case state.CreatedAt.IsZero() || state.ExpiresAt.IsZero():
 		// A zero creation time would disable the check of the 'auth_time' claim.
 		reason = reasonTime
-	case requestedOpenID(state) && state.Nonce == "":
-		reason = "the nonce is missing"
+	case !c.validNonce(state):
+		reason = "the nonce is missing, or is disabled in only one of the state and the configuration"
 	case !requestedOpenID(state) && (hasIDTokenRequirement(state) || !state.flow().codeOnly()):
 		// The scopes have been lost, and with them the validation of the ID Token.
 		reason = reasonNoOpenID
@@ -269,6 +273,15 @@ func (c *Client) checkState(state State) error {
 	}
 
 	return fmt.Errorf("%w: %s", ErrStateInvalid, reason)
+}
+
+func (c *Client) validNonce(state State) bool {
+	// ASVS v5.0.0-10.5.1: a login has no nonce only when it began without one, and the configuration still says so.
+	if state.NonceDisabled {
+		return state.Nonce == "" && c.config.DisableNonce && state.flow().codeOnly()
+	}
+
+	return state.Nonce != "" || !requestedOpenID(state)
 }
 
 func (c *Client) requiresIssuer() bool {
