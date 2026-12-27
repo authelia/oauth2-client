@@ -214,6 +214,8 @@ const (
 	paramTargetLinkURI = "target_link_uri"
 
 	paramLogoutToken = "logout_token"
+
+	paramSessionID = "sid"
 )
 
 const (
@@ -538,5 +540,7 @@ var (
 )
 
 var loginInitiationParameters = []string{paramIssuer, paramLoginHint, paramTargetLinkURI}
+
+var frontChannelLogoutParameters = []string{paramIssuer, paramSessionID}
 
 var reservedLogoutParameters = []string{paramClientID, paramPostLogoutRedirectURI, paramState}

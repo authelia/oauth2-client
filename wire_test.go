@@ -67,6 +67,7 @@ func TestWireNames(t *testing.T) {
 		{paramVerificationURIComplete, "verification_uri_complete"},
 		{paramVerificationURL, "verification_url"},
 		{paramLogoutToken, "logout_token"},
+		{paramSessionID, "sid"},
 		{paramTargetLinkURI, "target_link_uri"},
 		{ClaimACR, "acr"},
 		{claimDPoPAccessTokenHash, "ath"},

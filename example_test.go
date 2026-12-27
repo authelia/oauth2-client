@@ -792,6 +792,21 @@ func Example_backChannelLogout() {
 	log.Fatal(server.ListenAndServeTLS("cert.pem", "key.pem"))
 }
 
+// A logout which the server sends through the browser, OpenID Connect Front-Channel Logout. The URL of the handler is
+// registered at the server as the 'frontchannel_logout_uri' of the client, with 'frontchannel_logout_session_required', and
+// the sessions are those of Example_login. Prefer Example_backChannelLogout where the server supports it.
+func Example_frontChannelLogout() {
+	sessions := &appSessions{}
+
+	// The server loads this in a frame, so no header of the application, or of a proxy before it, may forbid that:
+	// 'X-Frame-Options' is not sent, and the 'frame-ancestors' of a Content-Security-Policy have the origin of the server.
+	http.HandleFunc("GET /frontchannel-logout", frontChannelLogout(sessions.End))
+
+	server := &http.Server{Addr: ":8443", ReadHeaderTimeout: 10 * time.Second}
+
+	log.Fatal(server.ListenAndServeTLS("cert.pem", "key.pem"))
+}
+
 type browserStates struct {
 	mu     sync.Mutex
 	states map[string]oauth2.State
@@ -1226,5 +1241,37 @@ func backChannelLogout(client *oauth2.Client, end func(context.Context, oauth2.L
 			log.Printf("a logout failed: %v", err)
 			w.WriteHeader(http.StatusServiceUnavailable)
 		}
+	}
+}
+
+func frontChannelLogout(end func(context.Context, oauth2.LogoutToken) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+
+		logout, err := oauth2.FrontChannelLogoutFromRequest(r)
+
+		switch {
+		case err != nil:
+			log.Printf("a front-channel logout was refused: %v", err)
+			http.Error(w, "the request is invalid", http.StatusBadRequest)
+
+			return
+		case logout.SessionID == "":
+			// It would only say which session is meant by the cookie, which most browsers do not send from a frame, and
+			// any site could log the end user out with it. The client is registered to be sent both parameters.
+			http.Error(w, "the session is missing", http.StatusBadRequest)
+
+			return
+		}
+
+		// Finding no session is success, as the end user may have logged out already.
+		if err = end(r.Context(), oauth2.LogoutToken{Issuer: logout.Issuer, SessionID: logout.SessionID}); err != nil {
+			log.Printf("a front-channel logout failed: %v", err)
+			http.Error(w, "the logout failed", http.StatusServiceUnavailable)
+
+			return
+		}
+
+		w.WriteHeader(http.StatusOK)
 	}
 }

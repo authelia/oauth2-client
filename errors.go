@@ -129,6 +129,10 @@ var (
 	// [LoginInitiationFromValues] read, is refused.
 	ErrLoginInitiationInvalid = errors.New("the login initiation is invalid")
 
+	// ErrFrontChannelLogoutInvalid is returned when a front-channel logout request, which [FrontChannelLogoutFromRequest]
+	// and [FrontChannelLogoutFromValues] read, is refused.
+	ErrFrontChannelLogoutInvalid = errors.New("the front-channel logout is invalid")
+
 	// ErrLogoutTokenInvalid is returned when a Logout Token, or the request which should have one, is refused. Sending it
 	// again would not help, so the server is answered with status 400, and with 503 for every other error of
 	// [Client.BackChannelLogout], such as that of a key which is not known yet or of a decryption which failed.

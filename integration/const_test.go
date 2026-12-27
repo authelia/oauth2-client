@@ -205,6 +205,7 @@ const (
 	pathLogout              = "/logout"
 	pathLoggedOut           = "/logged-out"
 	pathBackChannelLogout   = "/backchannel-logout"
+	pathFrontChannelLogout  = "/frontchannel-logout"
 	logoutAlg               = algECDHESA256KW
 	logoutEnc               = encA256GCM
 	subject                 = "peter"

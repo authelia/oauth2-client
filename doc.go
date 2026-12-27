@@ -184,6 +184,9 @@
 //   - [Client.BackChannelLogout] is for the application which the server tells that someone has logged out, OpenID
 //     Connect Back-Channel Logout. An application needs this when a logout which was not started in it, at the server
 //     or in another application, should end its sessions too. See the next section.
+//   - [FrontChannelLogoutFromRequest] is for the application which the server tells the same through the browser, OpenID
+//     Connect Front-Channel Logout. It is less reliable, so an application needs this only when the server has no
+//     back-channel logout. See "Being signed out in the browser" below.
 //   - [Client.Revoke] takes one token. It ends no session.
 //
 // Revoke the refresh token when there is one, and otherwise the access token. RFC 7009 Section 2.1 says that a server
@@ -193,9 +196,9 @@
 // However a session ends, delete the stored [Result] too, see "After a logout" below for this and what goes with it.
 //
 // Each logout needs the server to support it. The server also has to know a URL of the application: a back-channel
-// logout URI for BackChannelLogout, and, when the browser is to come back, a post logout redirect URI for EndSession. An
-// application can use both, and a logout which it started then also comes back to it from the server. The other logouts
-// of OpenID Connect, front-channel logout and session management, depend on third party cookies and are not supported.
+// logout URI for BackChannelLogout, a front-channel logout URI for that one, and, when the browser is to come back, a post logout redirect URI for EndSession. An
+// application can use both, and a logout which it started then also comes back to it from the server. Session
+// management, the other logout of OpenID Connect, depends on third party cookies and is not supported.
 //
 // For EndSession, keep the [Result] with the session: its ID Token tells the server whose session to end, see
 // [WithIDTokenHint], which also says what the token shows to those who see URLs. The newest one is the best. A Result
@@ -233,6 +236,30 @@
 //
 // An application with clients of several issuers needs a back-channel logout URI for each, as a token is not trusted
 // until it has been verified for one of them.
+//
+// # Being signed out in the browser
+//
+// With front-channel logout the server shows the browser a page which has the front-channel logout URI of each application
+// in a frame. [FrontChannelLogoutFromRequest] reads the request which the frame sends, and [FrontChannelLogoutFromValues]
+// does so for a server such as fasthttp. The application then ends the session itself. It must:
+//
+//   - be registered with 'frontchannel_logout_session_required', and refuse a request without a SessionID. Without one only
+//     the cookie says which session is meant. Browsers do not send a cookie from a frame of another site, unless it is
+//     'SameSite=None' and they do not block those of third parties, and any site could then log the end user out;
+//   - end the sessions which have both the Issuer and the SessionID, and no others, as the next section says. The request is
+//     not signed, so the 'sid' is all that shows that it is from someone who knows the session: do not log it. The other
+//     applications of the end user may know it too, so whoever has it can end the session, and nothing else;
+//   - answer 200 when there is no such session, and send 'Cache-Control: no-store' with every answer, as an answer from a
+//     cache would end nothing;
+//   - let the server show the answer in a frame, for this URL only: without 'X-Frame-Options', and with the origin of the
+//     server in the 'frame-ancestors' of a Content-Security-Policy.
+//
+// The answer may have any body, as nobody sees it. An application which is itself a server for others answers with a page
+// which has their front-channel logout URIs in frames of its own (OpenID Connect Front-Channel Logout Section 2).
+//
+// The URI has the scheme, host and port of a redirect URI of the client. An end user who closes the page too early, or whose
+// browser blocks the frame, stays signed in, and nobody is told. Prefer [Client.BackChannelLogout], and register both when
+// the server may only support one.
 //
 // # Finding the sessions
 //

@@ -770,6 +770,35 @@ func backChannelLogout(client *rp.Client, end func(context.Context, rp.LogoutTok
 	}
 }
 
+func frontChannelLogout(end func(context.Context, rp.LogoutToken) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+
+		logout, err := rp.FrontChannelLogoutFromRequest(r)
+
+		switch {
+		case err != nil:
+			log.Printf("a front-channel logout was refused: %v", err)
+			http.Error(w, "the request is invalid", http.StatusBadRequest)
+
+			return
+		case logout.SessionID == "":
+			http.Error(w, "the session is missing", http.StatusBadRequest)
+
+			return
+		}
+
+		if err = end(r.Context(), rp.LogoutToken{Issuer: logout.Issuer, SessionID: logout.SessionID}); err != nil {
+			log.Printf("a front-channel logout failed: %v", err)
+			http.Error(w, "the logout failed", http.StatusServiceUnavailable)
+
+			return
+		}
+
+		w.WriteHeader(http.StatusOK)
+	}
+}
+
 type application struct {
 	server   *httptest.Server
 	client   *rp.Client
@@ -803,6 +832,7 @@ func newApplication(t *testing.T, p *testProvider, client *rp.Client, options ap
 	mux.HandleFunc("GET "+pathHome+"{$}", home(a.sessions))
 	mux.Handle("POST "+pathLogout, signOut(clients, a.sessions, a.server.URL+pathLoggedOut))
 	mux.HandleFunc("GET "+pathLoggedOut, loggedOut(clients))
+	mux.HandleFunc("GET "+pathFrontChannelLogout, frontChannelLogout(end))
 	mux.HandleFunc("POST "+pathBackChannelLogout, a.recordDelivery(backChannelLogout(client, end), options.status))
 
 	registration, ok := p.store.Clients[clientID].(*registration)
