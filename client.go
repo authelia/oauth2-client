@@ -211,6 +211,13 @@ type Config struct {
 	// RequirePAR sends every authorization request as a pushed authorization request.
 	RequirePAR bool
 
+	// RequirePKCESupport refuses a login which gets a code when the metadata does not list the 'S256' code challenge
+	// method, with [ErrMetadataUnsupported] from [Client.Authorize]. The library always uses PKCE, but a server which does
+	// not know it ignores it, and RFC 8414 says that metadata without the list means so. The State and Nonce then still
+	// protect the login. When it is false only a list without 'S256' is refused, as some servers support PKCE and do not
+	// say so. For such a server set Config.Metadata.CodeChallengeMethodsSupported once its documentation says that it does.
+	RequirePKCESupport bool
+
 	// RequestObjects, from [NewRequestObjects], signs the parameters of every authorization request into a request object,
 	// as defined by RFC 9101, so that they cannot be changed on the way to the server. Only the configuration turns this on:
 	// a server which requires it while this is nil is an error from [Client.Authorize].

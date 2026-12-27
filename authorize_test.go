@@ -375,6 +375,44 @@ func TestAuthorizeChecks(t *testing.T) {
 	})
 }
 
+func TestAuthorizeRequirePKCESupport(t *testing.T) {
+	testCases := []struct {
+		name      string
+		have      any
+		configure func(*Config)
+		opts      []AuthorizeOption
+		err       error
+	}{
+		{name: "ShouldAcceptAListWithS256", have: []string{"plain", challengeMethodS256}},
+		{name: "ShouldRefuseNoList", err: ErrMetadataUnsupported},
+		{name: "ShouldRefuseAnEmptyList", have: []string{}, err: ErrMetadataUnsupported},
+		{name: "ShouldRefuseAListWithoutS256", have: []string{"plain"}, err: ErrMetadataUnsupported},
+		{name: "ShouldRefuseAHybridFlowWithoutTheList", opts: []AuthorizeOption{WithHybridFlow(HybridCodeIDToken)}, err: ErrMetadataUnsupported},
+		{name: "ShouldAcceptAFlowWithoutACode", opts: []AuthorizeOption{WithImplicitFlow(ImplicitIDToken)}},
+		{name: "ShouldAcceptAConfiguredList", configure: func(c *Config) { c.Metadata.CodeChallengeMethodsSupported = []string{challengeMethodS256} }},
+		{name: "ShouldAcceptNoListWhenItIsNotRequired", configure: func(c *Config) { c.RequirePKCESupport = false }},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			test := newAuthorizeTest(t, func(_ *testProvider, m map[string]any) {
+				if tc.have != nil {
+					m[metadataCodeChallengeMethodsSupported] = tc.have
+				}
+			}, func(c *Config) {
+				c.RequirePKCESupport = true
+
+				if tc.configure != nil {
+					tc.configure(c)
+				}
+			})
+
+			_, err := test.client.Authorize(t.Context(), testRedirectURI, tc.opts...)
+			require.ErrorIs(t, err, tc.err)
+		})
+	}
+}
+
 func TestWithParameter(t *testing.T) {
 	for _, name := range []string{
 		paramClientAssertion, paramClientAssertionType, paramClientID, paramClientSecret, paramCodeChallenge,

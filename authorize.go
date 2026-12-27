@@ -194,6 +194,11 @@ func (c *Client) checkProtections(resolved *resolvedMetadata, options *authorize
 		return resolved.tokenAuthErr
 	}
 
+	// A list without 'S256' has failed the resolution.
+	if c.config.RequirePKCESupport && flows[options.responseType].code && len(resolved.metadata.CodeChallengeMethodsSupported) == 0 {
+		return fmt.Errorf("%w: there is no list of code challenge methods, which must have '%s'", ErrMetadataUnsupported, challengeMethodS256)
+	}
+
 	// The end user is not sent to sign in for an ID Token which would be refused.
 	if options.openID() {
 		if err := c.checkIDTokenEncryption(resolved.metadata); err != nil {

@@ -118,8 +118,8 @@ type Metadata struct {
 	ResponseModesSupported []string `json:"response_modes_supported,omitzero"`
 
 	// CodeChallengeMethodsSupported lists the supported PKCE code challenge methods, which must include 'S256'. When it is
-	// absent or empty this package does not check it, although RFC 8414 says that an absent list means PKCE is not
-	// supported.
+	// absent or empty this package only checks it with [Config.RequirePKCESupport], although RFC 8414 says that an absent
+	// list means PKCE is not supported.
 	CodeChallengeMethodsSupported []string `json:"code_challenge_methods_supported,omitzero"`
 
 	// TokenEndpointAuthMethodsSupported lists the client authentication methods of the token endpoint, which must include
