@@ -211,6 +211,8 @@ const (
 
 	paramVerificationURL = "verification_url"
 
+	paramTargetLinkURI = "target_link_uri"
+
 	paramLogoutToken = "logout_token"
 )
 
@@ -534,5 +536,7 @@ var (
 		ContentEncryptionAlgA128GCM, ContentEncryptionAlgA192GCM, ContentEncryptionAlgA256GCM,
 	}
 )
+
+var loginInitiationParameters = []string{paramIssuer, paramLoginHint, paramTargetLinkURI}
 
 var reservedLogoutParameters = []string{paramClientID, paramPostLogoutRedirectURI, paramState}

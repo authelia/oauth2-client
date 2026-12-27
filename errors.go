@@ -37,8 +37,8 @@ var (
 	// ErrResponseInvalid is returned when a response from the server is invalid.
 	ErrResponseInvalid = errors.New("the response is invalid")
 
-	// ErrResponseTooLarge is returned when a successful response from the server, or the body of a callback or logout
-	// request, exceeds the size limit.
+	// ErrResponseTooLarge is returned when a successful response from the server, or the body of a callback, logout
+	// or login initiation request, exceeds the size limit.
 	ErrResponseTooLarge = errors.New("the response is too large")
 
 	// ErrStateInvalid is returned when the flow state, or the [LogoutState] of a logout, is invalid.
@@ -124,6 +124,10 @@ var (
 	// returned for a token of type 'DPoP' which does not name its key, see [NewHTTPClient]. A failure to obtain the key is
 	// [ErrKeysUnavailable] instead.
 	ErrDPoPKeyMissing = errors.New("the dpop key is missing")
+
+	// ErrLoginInitiationInvalid is returned when a request to start a login, which [LoginInitiationFromRequest] and
+	// [LoginInitiationFromValues] read, is refused.
+	ErrLoginInitiationInvalid = errors.New("the login initiation is invalid")
 
 	// ErrLogoutTokenInvalid is returned when a Logout Token, or the request which should have one, is refused. Sending it
 	// again would not help, so the server is answered with status 400, and with 503 for every other error of

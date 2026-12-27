@@ -113,6 +113,115 @@ func Example_login() {
 	log.Fatal(server.ListenAndServeTLS("cert.pem", "key.pem"))
 }
 
+// A login which the server or another site starts, by sending the browser to an endpoint of the application. This is
+// registered at the server as the 'initiate_login_uri', https://app.example.com/initiate.
+func Example_initiatedLogin() {
+	const redirectURI = "https://app.example.com/callback"
+
+	client, err := oauth2.NewClient(oauth2.Config{
+		Issuer:   "https://idp.example.com",
+		ClientID: "example-client",
+		Auth:     oauth2.ClientSecretBasic("replace-with-the-client-secret"),
+		Scopes:   []string{oauth2.ScopeOpenID},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	clients := map[string]*oauth2.Client{"https://idp.example.com": client}
+	states := &browserStates{}
+	sessions := &appSessions{}
+
+	// targets has the target of each login by its state. It needs a store like that of the states.
+	targets := &sync.Map{}
+
+	initiate := func(w http.ResponseWriter, r *http.Request) {
+		// A page of another site must not start the login in a frame. Old browsers do not send the header.
+		if destination := r.Header.Get("Sec-Fetch-Dest"); destination != "" && destination != "document" {
+			http.Error(w, "the login cannot be started in a frame", http.StatusForbidden)
+
+			return
+		}
+
+		initiation, err := oauth2.LoginInitiationFromRequest(r)
+		if err != nil {
+			log.Printf("the login could not be started: %v", err)
+			http.Error(w, "the request is invalid", http.StatusBadRequest)
+
+			return
+		}
+
+		client, ok := clients[initiation.Issuer]
+		if !ok {
+			http.Error(w, "the issuer is unknown", http.StatusBadRequest)
+
+			return
+		}
+
+		request, err := client.Authorize(r.Context(), redirectURI, oauth2.WithLoginHint(initiation.LoginHint))
+		if err != nil {
+			log.Printf("failed to start the login: %v", err)
+			http.Error(w, "login is unavailable", http.StatusBadGateway)
+
+			return
+		}
+
+		targets.Store(request.State.State, ownTarget("app.example.com", initiation.TargetLinkURI))
+		states.bind(w, request.State)
+		http.Redirect(w, r, request.URL, http.StatusSeeOther)
+	}
+
+	http.HandleFunc("GET /initiate", initiate)
+	http.HandleFunc("POST /initiate", initiate)
+
+	http.HandleFunc("GET /callback", func(w http.ResponseWriter, r *http.Request) {
+		response, err := client.ReadCallback(r)
+		if err != nil {
+			log.Printf("the response could not be read: %v", err)
+			http.Error(w, "the response is invalid", http.StatusBadRequest)
+
+			return
+		}
+
+		state, ok := states.take(w, r, response.State())
+		if !ok {
+			http.Error(w, "there is no login in progress", http.StatusBadRequest)
+
+			return
+		}
+
+		target, ok := targets.LoadAndDelete(state.State)
+		if !ok {
+			target = "/"
+		}
+
+		result, err := response.Exchange(r.Context(), state)
+		if err != nil {
+			log.Printf("the login failed: %v", err)
+			http.Error(w, "the login failed", http.StatusUnauthorized)
+
+			return
+		}
+
+		// The end user may not have asked for this login, so it does not replace the session of another.
+		session, ok := sessions.find(r)
+		if ok && (session.issuer != result.Issuer || session.subject != result.IDToken.Claims.Subject()) {
+			http.Error(w, "someone else is signed in, sign out first", http.StatusConflict)
+
+			return
+		}
+
+		sessions.begin(w, result)
+		http.Redirect(w, r, target.(string), http.StatusSeeOther)
+	})
+
+	http.HandleFunc("GET /{$}", home(sessions))
+
+	server := &http.Server{Addr: ":8443", ReadHeaderTimeout: 10 * time.Second}
+
+	log.Fatal(server.ListenAndServeTLS("cert.pem", "key.pem"))
+}
+
 // A server which has no ID Token, such as GitHub, with static metadata in place of discovery. The states are bound to
 // the browser as in Example_login.
 func Example_oauth2() {
@@ -726,6 +835,15 @@ func (s *browserStates) take(w http.ResponseWriter, r *http.Request, value strin
 	http.SetCookie(w, &http.Cookie{Name: cookie.Name, Path: "/", MaxAge: -1, Secure: true, HttpOnly: true})
 
 	return state, true
+}
+
+func ownTarget(host, uri string) string {
+	target, err := url.Parse(uri)
+	if err != nil || target.Scheme != "https" || target.Host != host || target.User != nil {
+		return "/"
+	}
+
+	return target.String()
 }
 
 func githubUserID(ctx context.Context, api *http.Client) (int64, error) {

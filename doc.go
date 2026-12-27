@@ -34,6 +34,31 @@
 // Config.HTTPClient which retries, "Transports which follow redirects or retry". The others can wait until what they
 // are about is used.
 //
+// # Logins which a third party starts
+//
+// A server, such as one with a page of its applications, or another site can ask the application to start a login, OpenID
+// Connect Core Section 4. It sends the browser to an endpoint of the application, whose URL uses https and is registered
+// at the server as the 'initiate_login_uri'. [LoginInitiationFromRequest] reads the request, and Example_initiatedLogin
+// shows such an endpoint. The application must:
+//
+//   - accept both a GET and a POST. The POST comes from another site, so it is exempt from protection against cross-site
+//     request forgery;
+//   - find the client by the Issuer among those which it has, by an exact comparison, and refuse any other. It must not
+//     make a client for it, as that would send a request to a URL which anyone can choose. With clients of several
+//     issuers, read "More than one issuer" too;
+//   - call [Client.Authorize] with [WithLoginHint], which is only a hint: it does not require that end user;
+//   - verify the TargetLinkURI, as the application would otherwise be an open redirector, and store it next to the
+//     [State] for the redirect after the login. The [State] does not have it.
+//
+// Anyone can send such a request, so the login may be one which the end user did not ask for. It must not replace the
+// session of another end user who is signed in, which only shows once the login has completed. The endpoint should also
+// refuse a request from a frame, against clickjacking. It only redirects, and a browser does not apply the headers which
+// forbid framing to a redirect, but the 'Sec-Fetch-Dest' header of a request says where the browser will show the
+// response. Limit the rate of the endpoint, as each request stores a [State].
+//
+// A framework which has already read the body, or which is not net/http, uses [LoginInitiationFromValues]. It checks the
+// method, the content type and the size itself, and must not merge the parameters of the query with those of the body.
+//
 // # Choosing a grant
 //
 //   - [Client.Authorize] and [Client.Callback], the authorization code flow, sign in an end user who has a browser which
