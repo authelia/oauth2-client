@@ -62,7 +62,8 @@ var (
 	// unless the error is also [ErrDiscoveryFailed], when it is that of the discovery document.
 	ErrIssuerMismatch = errors.New("the issuer does not match")
 
-	// ErrIssuerMissing is returned when a required issuer is absent.
+	// ErrIssuerMissing is returned when a required issuer is absent. For a server which does not send the 'iss' parameter
+	// see [Config.AllowMissingIssuerParameter].
 	ErrIssuerMissing = errors.New("the issuer is missing")
 
 	// ErrCodeMissing is returned when the authorization response has no authorization code.
@@ -281,6 +282,7 @@ func (e *unmetError) Unwrap() []error {
 // characters, which include those that change the direction of text, and line and paragraph separators. It truncates the
 // result to 256 runes, appending '...' when it does.
 func SanitizeServerText(value string) (sanitized string) {
+	// ASVS v5.0.0-16.4.1: text of a server cannot forge a line of a log.
 	sanitized = strings.Map(func(r rune) rune {
 		if isUnsafeRune(r) {
 			return -1

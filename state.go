@@ -105,6 +105,7 @@ func (s State) LogValue() slog.Value {
 
 // String implements [fmt.Stringer]. It has only the issuer, client ID, expiry and scopes, so that it is safe to log.
 func (s State) String() string {
+	// ASVS v5.0.0-16.2.5: no secret is logged.
 	return "State{issuer: " + SanitizeServerText(s.Issuer) + ", client_id: " + SanitizeServerText(s.ClientID) +
 		", expires_at: " + s.ExpiresAt.Format(time.RFC3339) +
 		", scopes: [" + SanitizeServerText(strings.Join(s.Scopes, " ")) + "]}"
@@ -155,17 +156,20 @@ func (c *Client) newState(redirectURI string, options *authorizeOptions, issuerR
 	}
 	state.Version = state.formatVersion()
 
+	// ASVS v5.0.0-10.2.1: each request has a 'state' of its own, against cross-site request forgery.
 	if state.State, err = c.randomValue(); err != nil {
 		return State{}, err
 	}
 
 	if options.openID() {
+		// ASVS v5.0.0-10.5.1: each authentication request has a 'nonce' of its own, against a replay of an ID Token.
 		if state.Nonce, err = c.randomValue(); err != nil {
 			return State{}, err
 		}
 	}
 
 	if state.flow().code {
+		// ASVS v5.0.0-10.1.2: each request has a PKCE code verifier of its own, which only its State has.
 		if state.CodeVerifier, err = c.randomValue(); err != nil {
 			return State{}, err
 		}
@@ -175,6 +179,7 @@ func (c *Client) newState(redirectURI string, options *authorizeOptions, issuerR
 }
 
 func (c *Client) randomValue() (string, error) {
+	// ASVS v5.0.0-11.5.1: 256 random bits, of which 128 are required.
 	value := make([]byte, randomBytes)
 
 	if _, err := io.ReadFull(c.config.Rand, value); err != nil {

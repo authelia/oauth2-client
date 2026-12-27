@@ -203,8 +203,8 @@ func TestIssuerParameter(t *testing.T) {
 		err       error
 	}{
 		{
-			name:      "ShouldAcceptTheIssuerWhenItIsRequired",
-			configure: func(config *rp.Config) { config.RequireIssuerParameter = true },
+			name:      "ShouldAcceptTheIssuer",
+			configure: func(*rp.Config) {},
 			advertise: true,
 			server:    func(*testProvider) {},
 		},
@@ -217,14 +217,19 @@ func TestIssuerParameter(t *testing.T) {
 		},
 		{
 			name:      "ShouldRefuseAResponseWithoutTheIssuerWhichTheMetadataPromises",
-			configure: func(*rp.Config) {},
+			configure: func(config *rp.Config) { config.AllowMissingIssuerParameter = true },
 			advertise: true,
 			server:    func(p *testProvider) { p.config.DisableAuthorizationServerIdentification = true },
 			err:       rp.ErrIssuerMissing,
 		},
 		{
-			name:      "ShouldRefuseAResponseWithoutTheIssuerWhichTheConfigurationRequires",
-			configure: func(config *rp.Config) { config.RequireIssuerParameter = true },
+			name:      "ShouldAcceptAResponseWithoutTheIssuerWhenItIsAllowed",
+			configure: func(config *rp.Config) { config.AllowMissingIssuerParameter = true },
+			server:    func(p *testProvider) { p.config.DisableAuthorizationServerIdentification = true },
+		},
+		{
+			name:      "ShouldRefuseAResponseWithoutTheIssuerByDefault",
+			configure: func(*rp.Config) {},
 			server:    func(p *testProvider) { p.config.DisableAuthorizationServerIdentification = true },
 			err:       rp.ErrIssuerMissing,
 		},
@@ -256,7 +261,7 @@ func TestIssuerParameter(t *testing.T) {
 
 			require.NoError(t, err)
 			requireSignedIn(t, result)
-			assert.Equal(t, p.server.URL, parameters.Get(paramIssuer))
+			assert.Equal(t, !p.config.DisableAuthorizationServerIdentification, parameters.Has(paramIssuer))
 		})
 	}
 }

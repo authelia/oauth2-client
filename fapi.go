@@ -27,7 +27,8 @@ func validateFAPI(config Config) error {
 		{config.Discovery != DiscoveryDisabled && len(configuredURLs(config.Metadata)) == 0,
 			"the URLs must be those of the discovered metadata, not of Config.Metadata (Section 5.3.3.1)"},
 		{config.RequirePAR, "Config.RequirePAR must be set (Section 5.3.3.2)"},
-		{checksIssuer(config, config.ResponseMode), "Config.RequireIssuerParameter must be set, or Config.ResponseMode must be a signed one (Section 5.3.3.2)"},
+		{checksIssuer(config, config.ResponseMode), "Config.AllowMissingIssuerParameter must not be set, or Config.ResponseMode must be a signed one (Section 5.3.3.2)"},
+		{!config.AllowInsecureRedirectURI, "Config.AllowInsecureRedirectURI must not be set (Section 5.3.2.2)"},
 		{!slices.ContainsFunc(configuredSigningAlgs(config), isNotFAPIAlg), "every signing algorithm must be PS256, ES256 or EdDSA (Section 5.4.1)"},
 	} {
 		if !requirement.met {
@@ -49,7 +50,7 @@ func (c *Client) checkFAPIRequest(options *authorizeOptions) error {
 	case !flows[options.responseType].codeOnly():
 		return fmt.Errorf("%w: Config.RequireFAPI2 only allows the authorization code flow (Section 5.3.2.2)", ErrOptionInvalid)
 	case !checksIssuer(c.config, options.responseMode):
-		return fmt.Errorf("%w: Config.RequireFAPI2 needs a signed response mode without Config.RequireIssuerParameter (Section 5.3.3.2)", ErrOptionInvalid)
+		return fmt.Errorf("%w: Config.RequireFAPI2 needs a signed response mode with Config.AllowMissingIssuerParameter (Section 5.3.3.2)", ErrOptionInvalid)
 	default:
 		return nil
 	}
@@ -74,7 +75,7 @@ func isFAPIAuth(auth ClientAuth) bool {
 }
 
 func checksIssuer(config Config, mode ResponseMode) bool {
-	return config.RequireIssuerParameter || mode.signed()
+	return !config.AllowMissingIssuerParameter || mode.signed()
 }
 
 func configuredURLs(metadata Metadata) []metadataURL {

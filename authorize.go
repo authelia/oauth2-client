@@ -90,6 +90,7 @@ func (c *Client) Authorize(ctx context.Context, redirectURI string, opts ...Auth
 	}
 
 	metadata := resolved.metadata
+	// ASVS v5.0.0-10.4.13: the request is pushed when the server requires it or the caller chooses it.
 	pushed := options.par || c.config.RequirePAR || isTrue(metadata.RequirePushedAuthorizationRequests)
 
 	if err = checkAuthorize(resolved, options, pushed); err != nil {
@@ -117,6 +118,7 @@ func (c *Client) Authorize(ctx context.Context, redirectURI string, opts ...Auth
 	parameters := authorizationParameters(state, options)
 
 	if c.config.RequestObjects != nil {
+		// ASVS v5.0.0-10.4.15: the end user cannot change what is signed.
 		if parameters, err = c.requestObjectParameters(state, parameters, query, encrypter, pushed); err != nil {
 			return nil, err
 		}
@@ -132,6 +134,7 @@ func (c *Client) Authorize(ctx context.Context, redirectURI string, opts ...Auth
 	// it is only set here when it is not the default, and the callback refuses any mode but that of the state.
 	query.Del(paramResponseMode)
 	maps.Copy(query, parameters)
+	// ASVS v5.0.0-1.2.2: every parameter is encoded for the URL.
 	endpoint.RawQuery = query.Encode()
 
 	return &AuthorizationRequest{URL: endpoint.String(), State: state}, nil
@@ -152,7 +155,7 @@ func (c *Client) loginState(ctx context.Context, resolved *resolvedMetadata, red
 		}
 	}
 
-	issuerRequired := c.config.RequireIssuerParameter || isTrue(resolved.metadata.AuthorizationResponseIssParameterSupported)
+	issuerRequired := !c.config.AllowMissingIssuerParameter || isTrue(resolved.metadata.AuthorizationResponseIssParameterSupported)
 
 	state, err := c.newState(redirectURI, options, issuerRequired, key)
 
@@ -199,8 +202,9 @@ func (c *Client) checkProtections(resolved *resolvedMetadata, options *authorize
 	}
 
 	// A list without 'S256' has failed the resolution.
-	if c.config.RequirePKCESupport && flows[options.responseType].code && len(resolved.metadata.CodeChallengeMethodsSupported) == 0 {
-		return fmt.Errorf("%w: there is no list of code challenge methods, which must have '%s'", ErrMetadataUnsupported, challengeMethodS256)
+	// ASVS v5.0.0-10.4.6: a server which does not say that it checks the code verifier is refused by default.
+	if !c.config.AllowUndeclaredPKCE && flows[options.responseType].code && len(resolved.metadata.CodeChallengeMethodsSupported) == 0 {
+		return fmt.Errorf("%w: there is no list of code challenge methods, which must have '%s' unless Config.AllowUndeclaredPKCE is set", ErrMetadataUnsupported, challengeMethodS256)
 	}
 
 	// The end user is not sent to sign in for an ID Token which would be refused.
@@ -249,11 +253,13 @@ func authorizationParameters(state State, options *authorizeOptions) url.Values 
 	given[paramResponseType] = cmp.Or(state.ResponseType, responseTypeCode)
 	given[paramClientID] = state.ClientID
 	given[paramRedirectURI] = state.RedirectURI
+	// ASVS v5.0.0-10.2.3: only the scopes which the caller chose are requested, and none is added.
 	given[paramScope] = strings.Join(state.Scopes, " ")
 	given[paramState] = state.State
 	given[paramNonce] = state.Nonce
 
 	if state.flow().code {
+		// ASVS v5.0.0-10.4.6: PKCE is always used with a code, and never with 'plain'.
 		challenge := sha256.Sum256([]byte(state.CodeVerifier))
 
 		given[paramCodeChallenge] = base64.RawURLEncoding.EncodeToString(challenge[:])

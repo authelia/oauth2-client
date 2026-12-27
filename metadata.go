@@ -81,7 +81,7 @@ type Metadata struct {
 
 	// AuthorizationResponseIssParameterSupported reports that the authorization server includes the 'iss' parameter in
 	// authorization responses, as defined by RFC 9207, so that a response without it is to be refused. Nil means false.
-	// [Config.RequireIssuerParameter] requires the parameter whatever this is.
+	// The parameter is required whatever this is, unless [Config.AllowMissingIssuerParameter] is set.
 	AuthorizationResponseIssParameterSupported *bool `json:"authorization_response_iss_parameter_supported,omitzero"`
 
 	// RequireSignedRequestObject reports that the authorization server only accepts authorization requests which are
@@ -118,8 +118,8 @@ type Metadata struct {
 	ResponseModesSupported []string `json:"response_modes_supported,omitzero"`
 
 	// CodeChallengeMethodsSupported lists the supported PKCE code challenge methods, which must include 'S256'. When it is
-	// absent or empty this package only checks it with [Config.RequirePKCESupport], although RFC 8414 says that an absent
-	// list means PKCE is not supported.
+	// absent or empty a login which gets a code is refused, unless [Config.AllowUndeclaredPKCE] is set, as RFC 8414 says that
+	// an absent list means PKCE is not supported.
 	CodeChallengeMethodsSupported []string `json:"code_challenge_methods_supported,omitzero"`
 
 	// TokenEndpointAuthMethodsSupported lists the client authentication methods of the token endpoint, which must include

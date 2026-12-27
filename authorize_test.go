@@ -106,7 +106,7 @@ func TestAuthorize(t *testing.T) {
 
 	t.Run("ShouldRequireTheIssuerParameter", func(t *testing.T) {
 		for name, test := range map[string]authorizeTest{
-			"Config":   newAuthorizeTest(t, nil, func(c *Config) { c.RequireIssuerParameter = true }),
+			"Config":   newAuthorizeTest(t, nil, func(c *Config) { c.AllowMissingIssuerParameter = false }),
 			"Metadata": newAuthorizeTest(t, func(_ *testProvider, m map[string]any) { m[metadataAuthorizationResponseIssParameterSupported] = true }, nil),
 		} {
 			request, _ := test.authorize(t)
@@ -375,7 +375,7 @@ func TestAuthorizeChecks(t *testing.T) {
 	})
 }
 
-func TestAuthorizeRequirePKCESupport(t *testing.T) {
+func TestAuthorizePKCESupport(t *testing.T) {
 	testCases := []struct {
 		name      string
 		have      any
@@ -390,7 +390,7 @@ func TestAuthorizeRequirePKCESupport(t *testing.T) {
 		{name: "ShouldRefuseAHybridFlowWithoutTheList", opts: []AuthorizeOption{WithHybridFlow(HybridCodeIDToken)}, err: ErrMetadataUnsupported},
 		{name: "ShouldAcceptAFlowWithoutACode", opts: []AuthorizeOption{WithImplicitFlow(ImplicitIDToken)}},
 		{name: "ShouldAcceptAConfiguredList", configure: func(c *Config) { c.Metadata.CodeChallengeMethodsSupported = []string{challengeMethodS256} }},
-		{name: "ShouldAcceptNoListWhenItIsNotRequired", configure: func(c *Config) { c.RequirePKCESupport = false }},
+		{name: "ShouldAcceptNoListWhenItIsAllowed", configure: func(c *Config) { c.AllowUndeclaredPKCE = true }},
 	}
 
 	for _, tc := range testCases {
@@ -400,7 +400,7 @@ func TestAuthorizeRequirePKCESupport(t *testing.T) {
 					m[metadataCodeChallengeMethodsSupported] = tc.have
 				}
 			}, func(c *Config) {
-				c.RequirePKCESupport = true
+				c.AllowUndeclaredPKCE = false
 
 				if tc.configure != nil {
 					tc.configure(c)

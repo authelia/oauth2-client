@@ -58,8 +58,9 @@ func TestNewClientFAPI(t *testing.T) {
 		{name: "ShouldAcceptAConfiguredList", have: func(c *Config) { c.Metadata.ScopesSupported = []string{"a"} }},
 		// FAPI 2.0 Security Profile Section 5.3.3.2.
 		{name: "ShouldRefuseNoPAR", have: func(c *Config) { c.RequirePAR = false }, expected: []string{"Config.RequirePAR"}},
-		{name: "ShouldRefuseNoIssuerParameter", have: func(c *Config) { c.RequireIssuerParameter = false }, expected: []string{"Config.RequireIssuerParameter"}},
-		{name: "ShouldAcceptASignedResponse", have: func(c *Config) { c.RequireIssuerParameter, c.ResponseMode = false, ResponseModeJWT }},
+		{name: "ShouldRefuseNoIssuerParameter", have: func(c *Config) { c.AllowMissingIssuerParameter = true }, expected: []string{"Config.AllowMissingIssuerParameter"}},
+		{name: "ShouldRefuseAnInsecureRedirectURI", have: func(c *Config) { c.AllowInsecureRedirectURI = true }, expected: []string{"Config.AllowInsecureRedirectURI"}},
+		{name: "ShouldAcceptASignedResponse", have: func(c *Config) { c.AllowMissingIssuerParameter, c.ResponseMode = true, ResponseModeJWT }},
 		// FAPI 2.0 Security Profile Section 5.4.1.
 		{name: "ShouldAcceptEdDSA", have: func(c *Config) { c.IDTokenSigningAlg, c.UserInfoSigningAlg = SigningAlgEdDSA, SigningAlgEd25519 }},
 		{name: "ShouldAcceptPS256", have: assertion(keys.rsa, SigningAlgPS256)},
@@ -77,9 +78,9 @@ func TestNewClientFAPI(t *testing.T) {
 			name: "ShouldNameEverythingWhichIsWrong",
 			have: func(c *Config) {
 				c.Auth, c.DPoP, c.Discovery = ClientSecretBasic(testSecret), nil, DiscoveryDisabled
-				c.RequirePAR, c.RequireIssuerParameter, c.UserInfoSigningAlg = false, false, algRS256
+				c.RequirePAR, c.AllowMissingIssuerParameter, c.UserInfoSigningAlg = false, true, algRS256
 			},
-			expected: []string{"Config.Auth", "Config.DPoP", "Config.Metadata", "Config.RequirePAR", "Config.RequireIssuerParameter", "signing algorithm"},
+			expected: []string{"Config.Auth", "Config.DPoP", "Config.Metadata", "Config.RequirePAR", "Config.AllowMissingIssuerParameter", "signing algorithm"},
 		},
 		{
 			name: "ShouldCheckNothingWithoutTheSetting",
@@ -138,7 +139,7 @@ func TestFAPIRequests(t *testing.T) {
 		{name: "ShouldRefuseAHybridFlow", configure: withoutDPoP, have: authorize(WithHybridFlow(HybridCodeIDToken)), err: ErrOptionInvalid},
 		{
 			name:      "ShouldRefuseAnUnsignedResponseWithoutTheIssuerParameter",
-			configure: func(c *Config) { c.RequireIssuerParameter, c.ResponseMode = false, ResponseModeQueryJWT },
+			configure: func(c *Config) { c.AllowMissingIssuerParameter, c.ResponseMode = true, ResponseModeQueryJWT },
 			have:      authorize(WithResponseMode(ResponseModeQuery)),
 			err:       ErrOptionInvalid,
 		},
@@ -216,7 +217,7 @@ func withFAPI(t *testing.T, keys testKeys) func(*Config) {
 	key := newTestDPoPKey(t, keys.ecdsa, algES256)
 
 	return func(c *Config) {
-		c.RequireFAPI2, c.RequirePAR, c.RequireIssuerParameter = true, true, true
+		c.RequireFAPI2, c.RequirePAR, c.AllowMissingIssuerParameter = true, true, false
 		c.Auth, c.DPoP = auth, StaticDPoPKey(key)
 	}
 }

@@ -103,6 +103,7 @@ func refusedAuthorizationResponse(err error) error {
 }
 
 func (c *Client) authorizationResponseClaims(ctx context.Context, resolved *resolvedMetadata, raw string) (Claims, error) {
+	// ASVS v5.0.0-9.1.1: no parameter is read before the signature is verified.
 	payload, typ, err := c.verifyJWS(ctx, resolved.metadata.JWKSURI, raw, resolved.authorizationAlg)
 	if err != nil {
 		return nil, responseError(err)
@@ -120,6 +121,7 @@ func (c *Client) authorizationResponseClaims(ctx context.Context, resolved *reso
 	}
 
 	// The issuer is not quoted, as the response may have been encrypted.
+	// ASVS v5.0.0-10.2.2: a signed response always names its issuer.
 	if claims.Issuer() != c.config.Issuer {
 		return nil, fmt.Errorf("%w: the '%s' claim is not the issuer", ErrIssuerMismatch, claimIssuer)
 	}

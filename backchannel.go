@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -115,6 +116,43 @@ func LogoutTokenFromValues(parameters url.Values) (string, error) {
 	return tokens[0], nil
 }
 
+// UnverifiedLogoutTokenTarget returns the 'iss' and 'aud' claims of a Logout Token without verifying it, for an application
+// whose clients share one back-channel logout URI. They only say which [Client] to give the token to: the one with that
+// [Config.Issuer], and a [Config.ClientID] which the audience has. [Client.BackChannelLogout] of it then verifies the
+// token, and both claims with it.
+//
+// Warning: anyone can write these values. Only compare them with those of the clients which the application has. Never
+// make a [Client] or a request from them, or end a session because of them.
+//
+// A token which cannot be read, or has no issuer or audience, is [ErrLogoutTokenInvalid], for which the answer is 400. So
+// is one which is encrypted, as only the client which has the key can read it. Such a client needs a URI of its own.
+func UnverifiedLogoutTokenTarget(raw string) (issuer string, audience []string, err error) {
+	parts := strings.Split(raw, ".")
+	if len(parts) != 3 {
+		return "", nil, fmt.Errorf("%w: it is not a compact jws", ErrLogoutTokenInvalid)
+	}
+
+	// The errors are not included as they may quote the token.
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return "", nil, fmt.Errorf("%w: the payload cannot be decoded", ErrLogoutTokenInvalid)
+	}
+
+	claims, err := parseClaims(payload)
+	if err != nil {
+		return "", nil, fmt.Errorf("%w: the payload is not a json object", ErrLogoutTokenInvalid)
+	}
+
+	issuer = claims.Issuer()
+	audience, _ = claims.Audience()
+
+	if issuer == "" || len(audience) == 0 {
+		return "", nil, fmt.Errorf("%w: it must have an issuer and an audience", ErrLogoutTokenInvalid)
+	}
+
+	return issuer, audience, nil
+}
+
 // BackChannelLogoutOption changes one call of [Client.BackChannelLogout]. There are none yet.
 type BackChannelLogoutOption func(*backChannelLogoutOptions) error
 
@@ -153,9 +191,9 @@ type backChannelLogoutOptions struct{}
 // have a rate limit, and its answers must not count when a proxy decides whether to take an instance out of service.
 //
 // The token is decrypted with [Config.IDTokenEncryption], and then verified with the keys and algorithm of ID Tokens.
-// Its 'typ' is 'logout+jwt', 'JWT' or absent. 'iss', 'aud', 'exp', 'iat' and 'nbf' are as for an ID Token, except that
-// other audiences, which [Config.TrustedAudiences] must have, need no 'azp'. 'jti' is a string which is not empty, 'events' has the logout event, there is a 'sub',
-// a 'sid' or both, and there is no 'nonce'. A token which is refused is [ErrLogoutTokenInvalid] and also the error
+// Its 'typ' is 'logout+jwt', or with [Config.AllowUntypedLogoutTokens] also 'JWT' or absent. 'iss', 'aud', 'exp', 'iat'
+// and 'nbf' are as for an ID Token, except that other audiences, which [Config.TrustedAudiences] must have, need no
+// 'azp'. 'jti' is a string which is not empty, 'events' has the logout event, there is a 'sub', a 'sid' or both, and there is no 'nonce'. A token which is refused is [ErrLogoutTokenInvalid] and also the error
 // which [Client.ValidateIDToken] would give, such as [ErrClaimInvalid] or [ErrSignatureInvalid]. With IDTokenEncryption
 // that includes [ErrDecryptionFailed] for a token which is not a compact JWE with those algorithms, such as a plain one.
 //
@@ -196,6 +234,7 @@ func (c *Client) BackChannelLogout(ctx context.Context, raw string, end func(ctx
 
 	key := replayKey(c.config.Issuer, c.config.ClientID, claims.String(claimID))
 
+	// ASVS v5.0.0-10.5.5: a token which was used ends no session again.
 	used, err := c.replay.Used(ctx, key)
 
 	switch {
@@ -254,12 +293,14 @@ func (c *Client) logoutTokenClaims(ctx context.Context, resolved *resolvedMetada
 		return nil, err
 	}
 
-	// A token need not have a 'typ', as Section 4.1 says that requiring it breaks most deployments. The 'events' claim is
-	// what separates a Logout Token from the other tokens of the issuer.
-	switch typ {
-	case "", jwtTypeJWT, jwtTypeLogout:
-	default:
+	// ASVS v5.0.0-10.5.5: the type is required. Section 4.1 says that this breaks some deployments, which need the setting.
+	// The 'events' claim is then what separates a Logout Token from the other tokens of the issuer.
+	switch {
+	case typ == jwtTypeLogout:
+	case typ != "" && typ != jwtTypeJWT:
 		return nil, fmt.Errorf("%w: the 'typ' header is not that of a logout token", ErrClaimInvalid)
+	case !c.config.AllowUntypedLogoutTokens:
+		return nil, fmt.Errorf("%w: the 'typ' header is not %s, which Config.AllowUntypedLogoutTokens does not require", ErrClaimInvalid, jwtTypeLogout)
 	}
 
 	return claims, c.checkLogoutClaims(claims)
@@ -269,6 +310,7 @@ func (c *Client) checkLogoutClaims(claims Claims) error {
 	now := c.config.Clock()
 
 	for _, check := range []func() error{
+		// ASVS v5.0.0-10.5.5: these checks are against a forced logout and against confusion with another token.
 		func() error { return c.checkIDTokenIssuer(claims) },
 		func() error { return checkLifetime(claims, now, c.config.Leeway) },
 		// Unlike an ID Token it needs no 'azp', which Section 2.4 does not have.

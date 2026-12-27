@@ -831,6 +831,9 @@ func (m *mtlsTest) config(t *testing.T) Config {
 		HTTPClient: client,
 		MutualTLS:  true,
 		Clock:      func() time.Time { return testNow },
+
+		AllowUndeclaredPKCE:         true,
+		AllowMissingIssuerParameter: true,
 	}
 }
 

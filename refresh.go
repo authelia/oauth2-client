@@ -114,6 +114,9 @@ func (c *Client) ResultFromRefreshToken(refreshToken string, opts ...ResultOptio
 // decryption keys with [Config.IDTokenEncryption], so that keys which cannot be obtained, [ErrKeysUnavailable], do not
 // spend it.
 //
+// A scope of [WithScopes] must be one of GrantedScopes when that is not nil, else [ErrOptionInvalid], see
+// [Config.AllowUngrantedScopes].
+//
 // With Token.DPoPThumbprint the request has a DPoP proof of the key of that thumbprint, which is obtained from
 // [Config.DPoP] before the keys above. A missing or other key is [ErrDPoPKeyMissing], a failure to obtain it is
 // [ErrKeysUnavailable], and an algorithm which the metadata does not advertise is [ErrMetadataUnsupported]. Without a
@@ -167,6 +170,10 @@ func (c *Client) Refresh(ctx context.Context, result *Result, opts ...RefreshOpt
 	}
 
 	if err := c.checkDPoPConfigured(result.Token.DPoPThumbprint); err != nil {
+		return nil, err
+	}
+
+	if err := c.checkGrantedScopes(result.GrantedScopes, options.scopes); err != nil {
 		return nil, err
 	}
 
@@ -314,6 +321,18 @@ func (c *Client) exchangeRefreshToken(ctx context.Context, result *Result, optio
 	return c.requestToken(ctx, resolved, form, granted, key)
 }
 
+func (c *Client) checkGrantedScopes(granted, scopes []string) error {
+	if granted == nil || c.config.AllowUngrantedScopes {
+		return nil
+	}
+
+	if slices.ContainsFunc(scopes, func(scope string) bool { return !slices.Contains(granted, scope) }) {
+		return fmt.Errorf("%w: a refresh cannot ask for a scope which was not granted, without Config.AllowUngrantedScopes", ErrOptionInvalid)
+	}
+
+	return nil
+}
+
 func (c *Client) checkOriginalAuthentication(result *Result) error {
 	var reason string
 
@@ -345,6 +364,7 @@ func (c *Client) checkOriginalAuthentication(result *Result) error {
 func checkRefreshedClaims(result *Result, claims Claims) error {
 	earlier := result.IDToken.Claims
 
+	// ASVS v5.0.0-10.5.2: a refresh cannot change the end user.
 	for _, name := range []string{claimIssuer, ClaimSubject} {
 		if claims.String(name) != earlier.String(name) {
 			return claimError(name, reasonChanged)

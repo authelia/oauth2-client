@@ -253,6 +253,7 @@ func newIntrospection(members Claims, requested time.Time) (*Introspection, erro
 
 	requested = requested.UTC()
 
+	// ASVS v5.0.0-10.3.1, v5.0.0-10.3.2: the resource server must check the audience and scope of the token itself.
 	return &Introspection{
 		Active:              true,
 		RefreshTokenExpiry:  parseDeadline(members[paramRefreshTokenTimeout], requested),
@@ -271,6 +272,7 @@ func (c *Client) checkSignedIntrospection(typ string, claims Claims, requested t
 	}
 
 	// An audience which cannot be read has no values. There is no 'azp' to require when there are several.
+	// ASVS v5.0.0-9.2.3: the response must be for this client.
 	if audience, _ := claims.Audience(); !slices.Contains(audience, cmp.Or(c.config.IntrospectionAudience, c.config.ClientID)) {
 		return nil, claimError(claimAudience, "does not contain the expected audience")
 	}

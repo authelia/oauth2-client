@@ -118,10 +118,13 @@ func TestAuthorizeFlow(t *testing.T) {
 }
 
 func TestAuthorizeFlowRedirectURI(t *testing.T) {
-	test := newAuthorizeTest(t, nil, nil)
+	const insecure = "http://rp.example.com/callback"
 
-	for _, opt := range []AuthorizeOption{WithImplicitFlow(ImplicitIDToken), WithHybridFlow(HybridCodeIDToken)} {
-		_, err := test.client.Authorize(t.Context(), "http://rp.example.com/callback", opt)
+	test := newAuthorizeTest(t, nil, nil)
+	allowed := newAuthorizeTest(t, nil, func(c *Config) { c.AllowInsecureRedirectURI = true })
+
+	for _, opt := range []AuthorizeOption{WithImplicitFlow(ImplicitIDToken), WithHybridFlow(HybridCodeIDToken), WithScopes(ScopeOpenID), WithScopes("api")} {
+		_, err := test.client.Authorize(t.Context(), insecure, opt)
 		require.ErrorIs(t, err, ErrOptionInvalid)
 		assert.ErrorContains(t, err, "redirect")
 
@@ -131,8 +134,11 @@ func TestAuthorizeFlowRedirectURI(t *testing.T) {
 		}
 	}
 
-	_, err := test.client.Authorize(t.Context(), "http://rp.example.com/callback")
+	_, err := allowed.client.Authorize(t.Context(), insecure)
 	require.NoError(t, err)
+
+	_, err = allowed.client.Authorize(t.Context(), insecure, WithImplicitFlow(ImplicitIDToken))
+	require.ErrorIs(t, err, ErrOptionInvalid)
 }
 
 func TestAuthorizeFlowWithDPoP(t *testing.T) {

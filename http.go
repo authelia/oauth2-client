@@ -31,6 +31,7 @@ type httpClients struct {
 
 func newHTTPClients(base *http.Client, allowLoopback bool) httpClients {
 	if base == nil {
+		// ASVS v5.0.0-12.1.1, v5.0.0-12.3.2: the default transport uses TLS 1.2 or later and validates certificates.
 		base = &http.Client{Timeout: defaultHTTPTimeout}
 	}
 
@@ -39,6 +40,7 @@ func newHTTPClients(base *http.Client, allowLoopback bool) httpClients {
 	// The caller may change its client later, so this is not read during a request.
 	next := base.CheckRedirect
 
+	// ASVS v5.0.0-15.3.2: a credential or token is never sent on by a redirect.
 	credentialed.CheckRedirect = func(*http.Request, []*http.Request) error {
 		return refuseRedirect("redirects are not followed for requests which have credentials")
 	}
@@ -137,6 +139,7 @@ func checkURL(name, value string, allowLoopback bool) error {
 	parsed, err := url.Parse(value)
 	if err == nil && parsed.Hostname() != "" {
 		switch parsed.Scheme {
+		// ASVS v5.0.0-12.2.1: only https is accepted, or http to a loopback host for tests.
 		case schemeHTTPS:
 			return nil
 		case schemeHTTP:

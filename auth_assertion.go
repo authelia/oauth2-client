@@ -178,6 +178,7 @@ func (a *assertionAuth) Authenticate(_ context.Context, req *AuthRequest) error 
 	}
 
 	// An audience of one is serialized as a string rather than an array.
+	// ASVS v5.0.0-10.4.16: the assertion is short-lived, for one server and has an identifier of its own, against a replay.
 	assertion, err := jwt.Signed(a.signer).Claims(jwt.Claims{
 		Issuer:   req.ClientID,
 		Subject:  req.ClientID,

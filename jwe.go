@@ -271,6 +271,7 @@ func (c *Client) decrypt(ctx context.Context, raw string, encryption Encryption)
 		return nestedJWS(plaintext)
 	}
 
+	// ASVS v5.0.0-11.2.5: the error does not say why, so that it is no oracle.
 	return "", errUndecryptable
 }
 

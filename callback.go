@@ -31,7 +31,7 @@ type callbackOptions struct{}
 //
 // The caller must have got the state from where it bound it to the browser, and must delete it before this call, as
 // nothing here prevents it from being used again. When clients for several issuers share a redirect URI,
-// [Config.RequireIssuerParameter] must be set, unless each of them uses a signed response mode.
+// [Config.AllowMissingIssuerParameter] must not be set, unless each of them uses a signed response mode.
 //
 // The response mode of the state decides what is accepted, not the configuration. In a signed mode, [ResponseModeJWT],
 // [ResponseModeQueryJWT] or [ResponseModeFormPostJWT], only the 'response' parameter is read: the others are ignored,
@@ -63,8 +63,8 @@ type callbackOptions struct{}
 //     [ErrResponseInvalid]. Other claims are ignored, as are those which only another flow has.
 //  8. In the other modes no protocol parameter is repeated, else [ErrParameterRepeated].
 //  9. The 'state' parameter is that of the state, else [ErrStateMismatch].
-//  10. The 'iss' parameter is the issuer when it is present, else [ErrIssuerMismatch], and is present when the state or
-//     [Config.RequireIssuerParameter] requires it, else [ErrIssuerMissing].
+//  10. The 'iss' parameter is the issuer when it is present, else [ErrIssuerMismatch], and is present when the state
+//     requires it or [Config.AllowMissingIssuerParameter] is not set, else [ErrIssuerMissing].
 //  11. The response is not an error, else a [ServerError] of [EndpointAuthorization].
 //  12. The response has what the State.ResponseType asks for, and the rest is ignored: a code, else [ErrCodeMissing], and
 //     in the other flows an ID Token, else [ErrIDTokenMissing], and a Bearer access token, else [ErrResponseInvalid].
@@ -171,6 +171,7 @@ func (c *Client) finishCallback(ctx context.Context, state State, parameters url
 		return nil, fmt.Errorf("%w: the token response has none", ErrIDTokenMissing)
 	}
 
+	// ASVS v5.0.0-10.5.1: the ID Token must have the nonce of the request.
 	validation := state.requirements().idTokenOptions(IDTokenOptions{Nonce: state.Nonce, AccessToken: token.AccessToken, direct: true}, state.CreatedAt)
 
 	validated, err := c.ValidateIDToken(ctx, idToken, validation)
@@ -242,6 +243,7 @@ func (c *Client) checkState(state State) error {
 	switch {
 	case state.Version != state.formatVersion():
 		reason = reasonVersion
+	// ASVS v5.0.0-10.1.2: a response is only accepted for a request of this client to this server, until it expires.
 	case state.Issuer != c.config.Issuer:
 		reason = reasonIssuer
 	case state.ClientID != c.config.ClientID:
@@ -270,6 +272,7 @@ func (c *Client) checkState(state State) error {
 }
 
 func checkSingleParameters(parameters url.Values) error {
+	// ASVS v5.0.0-15.3.7: a repeated parameter is refused, and not chosen from.
 	for _, name := range singleParameters {
 		if len(parameters[name]) > 1 {
 			return fmt.Errorf("%w: %s", ErrParameterRepeated, name)
@@ -284,13 +287,15 @@ func (c *Client) checkResponse(state State, parameters url.Values) (answer autho
 		return answer, err
 	}
 
+	// ASVS v5.0.0-10.2.1: the 'state' is always checked, before the code is sent.
 	if subtle.ConstantTimeCompare([]byte(parameters.Get(paramState)), []byte(state.State)) != 1 {
 		return answer, ErrStateMismatch
 	}
 
 	// RFC 9207 Section 2.4 applies this to error responses too.
+	// ASVS v5.0.0-10.2.2: the 'iss' parameter is required by default and always checked, against a mix-up attack.
 	switch issuer := parameters.Get(paramIssuer); {
-	case issuer == "" && (state.IssuerRequired || c.config.RequireIssuerParameter):
+	case issuer == "" && (state.IssuerRequired || !c.config.AllowMissingIssuerParameter):
 		return answer, ErrIssuerMissing
 	case issuer != "" && issuer != c.config.Issuer:
 		return answer, ErrIssuerMismatch
@@ -344,6 +349,7 @@ func (c *Client) exchangeCode(ctx context.Context, state State, code string) (to
 		}
 	}
 
+	// ASVS v5.0.0-10.4.6: the code is only sent with the code verifier of the request.
 	form := url.Values{
 		paramGrantType:    {grantTypeAuthorizationCode},
 		paramCode:         {code},
@@ -368,6 +374,7 @@ func (c *Client) exchangeCode(ctx context.Context, state State, code string) (to
 // leaves nothing to read, and the caller must then give its parameters to [Client.Callback] itself, without those of the
 // query.
 func CallbackParameters(r *http.Request) (ResponseMode, url.Values, error) {
+	// ASVS v5.0.0-15.3.7: the query and the body are never merged.
 	switch r.Method {
 	case http.MethodGet:
 		return parseCallback(ResponseModeQuery, r.URL.RawQuery)

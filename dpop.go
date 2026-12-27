@@ -305,6 +305,7 @@ func (k *DPoPKey) proof(now time.Time, random io.Reader, method string, target *
 		method = http.MethodGet
 	}
 
+	// ASVS v5.0.0-10.3.5: the proof is of one request, so that a stolen token cannot be used without the key.
 	claims := map[string]any{
 		claimID:         id,
 		claimHTTPMethod: method,

@@ -78,6 +78,9 @@ func TestUserInfo(t *testing.T) {
 			{name: "SignedWithANewline", configure: signed, respond: surrounded("", "\n"), accept: contentTypeJWT},
 			{name: "SignedWithACarriageReturn", configure: signed, respond: surrounded("", "\r\n"), accept: contentTypeJWT},
 			{name: "SignedWithSurroundingWhiteSpace", configure: signed, respond: surrounded(" \t", " \n"), accept: contentTypeJWT},
+			{name: "SignedWithinTheLifetime", configure: signed, respond: jwt(map[string]any{ClaimSubject: "john", "email": "john@example.com", claimExpiry: testNow.Unix() + 1, claimNotBefore: testNow.Unix()}), accept: contentTypeJWT},
+			{name: "SignedWithinTheLeeway", configure: signed, respond: jwt(map[string]any{ClaimSubject: "john", "email": "john@example.com", claimExpiry: testNow.Unix() - 59, claimNotBefore: testNow.Unix() + 60}), accept: contentTypeJWT},
+			{name: "PlainWithAPassedExpiry", respond: plain(`{"sub":"john","email":"john@example.com","exp":1}`), accept: contentTypeJSON},
 			{name: "SignedWithoutIssuerAndAudience", configure: signed, respond: jwt(map[string]any{ClaimSubject: "john", "email": "john@example.com"}), accept: contentTypeJWT},
 		}
 
@@ -206,6 +209,10 @@ func TestUserInfo(t *testing.T) {
 			{name: "ShouldRefuseASignedNull", configure: signed, respond: signedPayload(`null`), expected: []error{ErrResponseInvalid}},
 			{name: "ShouldRefuseASignedMissingSubject", configure: signed, respond: jwt(map[string]any{claimAudience: "client"}), expected: []error{ErrResponseInvalid}},
 			{name: "ShouldRefuseASignedOtherSubject", configure: signed, respond: jwt(map[string]any{ClaimSubject: "jane"}), expected: []error{ErrUserInfoSubjectMismatch}},
+			{name: "ShouldRefuseAPassedExpiry", configure: signed, respond: jwt(map[string]any{ClaimSubject: "john", claimExpiry: testNow.Unix() - 60}), expected: []error{ErrResponseInvalid, ErrClaimInvalid}},
+			{name: "ShouldRefuseAPassedExpiryWhenStrict", configure: strict, respond: jwt(map[string]any{ClaimSubject: "john", claimIssuer: "issuer", claimAudience: "client", claimExpiry: testNow.Unix() - 60}), expected: []error{ErrResponseInvalid, ErrClaimInvalid}},
+			{name: "ShouldRefuseAnExpiryWhichIsNotANumber", configure: signed, respond: jwt(map[string]any{ClaimSubject: "john", claimExpiry: "secret-value"}), expected: []error{ErrResponseInvalid, ErrClaimInvalid}},
+			{name: "ShouldRefuseANotBeforeInTheFuture", configure: signed, respond: jwt(map[string]any{ClaimSubject: "john", claimNotBefore: testNow.Unix() + 61}), expected: []error{ErrResponseInvalid, ErrClaimInvalid}},
 			{name: "ShouldRefuseNoIssuer", configure: strict, respond: jwt(map[string]any{ClaimSubject: "john", claimAudience: "client"}), expected: []error{ErrResponseInvalid}},
 			{name: "ShouldRefuseNoAudience", configure: strict, respond: jwt(map[string]any{ClaimSubject: "john", claimIssuer: "issuer"}), expected: []error{ErrResponseInvalid}},
 			{name: "ShouldRefuseAnotherIssuerWhenStrict", configure: strict, respond: jwt(map[string]any{ClaimSubject: "john", claimIssuer: "secret-value", claimAudience: "client"}), expected: []error{ErrResponseInvalid}},

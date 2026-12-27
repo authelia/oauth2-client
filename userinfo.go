@@ -61,7 +61,8 @@ type userInfoOptions struct{}
 // another kind, such as a logout token or a JWT access token, is refused.
 //
 // A signed response must have the 'iss' and 'aud' claims, as Section 5.3.2 requires, which name the issuer and the client.
-// [Config.AllowIncompleteUserInfo] accepts one without them.
+// [Config.AllowIncompleteUserInfo] accepts one without them. One whose 'exp' has passed or whose 'nbf' is in the future is
+// refused, with [Config.Leeway], and neither is required.
 //
 // An access token of type 'DPoP' is sent with a proof of the key of Token.DPoPThumbprint, which is obtained from
 // [Config.DPoP] after the check of the metadata and before the other keys, RFC 9449 Section 7. A missing or other key
@@ -121,6 +122,7 @@ func (c *Client) UserInfo(ctx context.Context, result *Result, opts ...UserInfoO
 	switch subject := claims.Subject(); {
 	case subject == "":
 		return nil, fmt.Errorf("%w: the userinfo response has no subject", ErrResponseInvalid)
+	// ASVS v5.0.0-10.5.2: the claims must be about the end user of the ID Token.
 	case subject != result.IDToken.Claims.Subject():
 		return nil, ErrUserInfoSubjectMismatch
 	}
@@ -299,9 +301,27 @@ func (c *Client) checkSignedUserInfo(typ string, claims Claims) error {
 
 	if hasAudience {
 		// An audience which cannot be read has no values.
+		// ASVS v5.0.0-9.2.3: the response must be for this client.
 		if audience, _ := claims.Audience(); !slices.Contains(audience, c.config.ClientID) {
 			return fmt.Errorf("%w: the userinfo response is for another audience", ErrResponseInvalid)
 		}
+	}
+
+	return c.checkUserInfoLifetime(claims)
+}
+
+func (c *Client) checkUserInfoLifetime(claims Claims) error {
+	now := c.config.Clock()
+
+	// ASVS v5.0.0-9.2.1: a validity time span which is present is enforced.
+	if _, present := claims[claimExpiry]; present {
+		if err := checkExpiry(claims, now, c.config.Leeway); err != nil {
+			return fmt.Errorf("%w: %w", ErrResponseInvalid, err)
+		}
+	}
+
+	if err := checkNotBefore(claims, now, c.config.Leeway); err != nil {
+		return fmt.Errorf("%w: %w", ErrResponseInvalid, err)
 	}
 
 	return nil

@@ -124,10 +124,12 @@ func (c *Client) attemptForm(ctx context.Context, resolved *resolvedMetadata, au
 		request.Form = url.Values{}
 	}
 
+	// ASVS v5.0.0-10.4.10: the client authenticates in every request to the server.
 	if err := auth.Authenticate(ctx, request); err != nil {
 		return nil, &authenticationError{err: fmt.Errorf("failed to authenticate the %s endpoint request: %w", endpoint, err)}
 	}
 
+	// ASVS v5.0.0-14.2.1: tokens and secrets are sent in the body, and never in the URL.
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, strings.NewReader(request.Form.Encode()))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create the %s endpoint request: %w", endpoint, redactRequestError(err))

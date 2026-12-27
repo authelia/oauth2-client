@@ -179,6 +179,7 @@ func refusedIDToken(err error) error {
 }
 
 func (c *Client) idTokenClaims(ctx context.Context, resolved *resolvedMetadata, raw string, opts IDTokenOptions, first func(Claims) error) (Claims, error) {
+	// ASVS v5.0.0-6.8.2: no claim is read before the signature is verified.
 	payload, typ, err := c.verifyIDTokenJWS(ctx, resolved, raw, opts.direct)
 	if err != nil {
 		return nil, err
@@ -210,6 +211,7 @@ func parseClaims(payload []byte) (Claims, error) {
 	var claims Claims
 
 	// This package refuses duplicate members and trailing data. The error is not included as it may quote the payload.
+	// ASVS v5.0.0-1.5.3: a repeated member is refused, which parsers read differently.
 	if err := json.Unmarshal(payload, &claims); err != nil || claims == nil {
 		return nil, fmt.Errorf("%w: the payload is not a json object", ErrClaimInvalid)
 	}
@@ -218,6 +220,7 @@ func parseClaims(payload []byte) (Claims, error) {
 }
 
 func checkTokenKind(typ string, claims Claims) error {
+	// ASVS v5.0.0-9.2.2: a token of another kind is refused.
 	switch typ {
 	case jwtTypeAccessToken, jwtTypeLogout, jwtTypeSecurityEvent, jwtTypeIntrospection:
 		return fmt.Errorf("%w: the 'typ' header is that of another kind of token", ErrClaimInvalid)
@@ -236,13 +239,18 @@ func (c *Client) checkClaims(claims Claims, alg SigningAlg, opts IDTokenOptions)
 	now := c.config.Clock()
 
 	for _, check := range []func() error{
+		// ASVS v5.0.0-10.2.2: the token response must be from the expected issuer.
 		func() error { return c.checkIDTokenIssuer(claims) },
+		// ASVS v5.0.0-10.5.2: the end user is identified by 'sub', within the issuer.
 		func() error { return checkSubject(claims) },
 		func() error { return checkRequiredSubject(claims, opts.RequiredSubject) },
 		func() error {
+			// ASVS v5.0.0-10.5.4: the token must be for this client.
 			return checkAudience(claims, c.config.ClientID, c.config.TrustedAudiences, c.config.IDTokenEncryption.Alg != "")
 		},
+		// ASVS v5.0.0-9.2.1: 'exp' and 'nbf' are enforced.
 		func() error { return checkLifetime(claims, now, c.config.Leeway) },
+		// ASVS v5.0.0-10.5.1: the 'nonce' must be that of the request.
 		func() error { return checkNonce(claims, opts.Nonce) },
 		func() error {
 			if opts.answer != nil {
@@ -251,6 +259,7 @@ func (c *Client) checkClaims(claims Claims, alg SigningAlg, opts IDTokenOptions)
 
 			return checkAccessTokenHash(claims, alg, opts.AccessToken)
 		},
+		// ASVS v5.0.0-6.8.4: what was required of the authentication, by 'auth_time' and 'acr', is checked.
 		func() error { return checkAuthTime(claims, opts, now, c.config.Leeway) },
 		func() error { return checkACR(claims, opts.RequiredACR) },
 	} {
@@ -388,6 +397,7 @@ func checkNotBefore(claims Claims, now time.Time, leeway time.Duration) error {
 }
 
 func checkNonce(claims Claims, expected string) error {
+	// ASVS v5.0.0-11.2.4: secrets are compared in constant time.
 	if expected != "" && subtle.ConstantTimeCompare([]byte(claims.String(claimNonce)), []byte(expected)) != 1 {
 		return claimError(claimNonce, "is absent or does not match")
 	}

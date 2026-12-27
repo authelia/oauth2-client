@@ -646,6 +646,7 @@ func testDPoPTokenType(t *testing.T) {
 		name string
 
 		dpop, unbound bool
+		missing       bool
 		sent          string
 		stored        string
 		expected      string
@@ -653,18 +654,18 @@ func testDPoPTokenType(t *testing.T) {
 		{name: "DPoP", dpop: true, sent: tokenTypeDPoP, stored: tokenTypeDPoP},
 		{name: "DPoPOtherCase", dpop: true, sent: "dPoP", stored: "dPoP"},
 		{name: "BearerForDPoP", dpop: true, sent: tokenTypeBearer, expected: tokenTypeDPoP},
-		{name: "AbsentForDPoP", dpop: true, sent: absent, expected: tokenTypeDPoP},
-		{name: "NullForDPoP", dpop: true, sent: null, expected: tokenTypeDPoP},
+		{name: "AbsentForDPoP", dpop: true, missing: true, sent: absent, expected: tokenTypeDPoP},
+		{name: "NullForDPoP", dpop: true, missing: true, sent: null, expected: tokenTypeDPoP},
 		{name: "OtherForDPoP", dpop: true, sent: "secret-mac", expected: tokenTypeDPoP},
 		{name: "EmptyForDPoP", dpop: true, sent: "", expected: tokenTypeDPoP},
 		{name: "UnboundDPoP", dpop: true, unbound: true, sent: tokenTypeDPoP, stored: tokenTypeDPoP},
 		{name: "UnboundBearer", dpop: true, unbound: true, sent: "bearer", stored: "bearer"},
-		{name: "UnboundAbsent", dpop: true, unbound: true, sent: absent, stored: tokenTypeBearer},
-		{name: "UnboundNull", dpop: true, unbound: true, sent: null, stored: tokenTypeBearer},
+		{name: "UnboundAbsent", dpop: true, unbound: true, missing: true, sent: absent, stored: tokenTypeBearer},
+		{name: "UnboundNull", dpop: true, unbound: true, missing: true, sent: null, stored: tokenTypeBearer},
 		{name: "UnboundOther", dpop: true, unbound: true, sent: "secret-mac", expected: tokenTypeDPoP},
 		{name: "UnboundEmpty", dpop: true, unbound: true, sent: "", expected: tokenTypeDPoP},
 		{name: "Bearer", sent: tokenTypeBearer, stored: tokenTypeBearer},
-		{name: "Absent", sent: absent, stored: tokenTypeBearer},
+		{name: "Absent", missing: true, sent: absent, stored: tokenTypeBearer},
 		{name: "DPoPWithoutKey", sent: tokenTypeDPoP, expected: tokenTypeBearer},
 		{name: "UnboundAlone", unbound: true, sent: tokenTypeDPoP, expected: tokenTypeBearer},
 		{name: "OtherWithoutDPoPKeys", sent: "secret-mac", expected: tokenTypeBearer},
@@ -684,7 +685,7 @@ func testDPoPTokenType(t *testing.T) {
 			}
 
 			test := newDPoPFlow(t, func(c *Config) {
-				c.AllowUnboundTokens = tc.unbound
+				c.AllowUnboundTokens, c.AllowMissingTokenType = tc.unbound, tc.missing
 
 				if tc.dpop {
 					c.DPoP = StaticDPoPKey(key)

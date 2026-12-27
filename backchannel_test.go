@@ -5,11 +5,13 @@
 package oauth2
 
 import (
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -155,6 +157,53 @@ func TestLogoutTokenFromValues(t *testing.T) {
 	}
 }
 
+func TestUnverifiedLogoutTokenTarget(t *testing.T) {
+	encode := func(payload string) string {
+		return "e30." + base64.RawURLEncoding.EncodeToString([]byte(payload)) + ".secret"
+	}
+
+	testCases := []struct {
+		name     string
+		have     string
+		issuer   string
+		audience []string
+		err      error
+	}{
+		{name: "ShouldReadAToken", have: signLogoutToken(t, newTestKeys(t), jwtTypeLogout, nil), issuer: testIDTokenIssuer, audience: []string{"client"}},
+		{name: "ShouldReadAnAudienceArray", have: encode(`{"iss":"a","aud":["b","c"]}`), issuer: "a", audience: []string{"b", "c"}},
+		{name: "ShouldRefuseNoToken", err: ErrLogoutTokenInvalid},
+		{name: "ShouldRefuseAnEncryptedToken", have: "secret.a.b.c.d", err: ErrLogoutTokenInvalid},
+		{name: "ShouldRefuseAPayloadWhichIsNotBase64URL", have: "e30.secret=.a", err: ErrLogoutTokenInvalid},
+		{name: "ShouldRefuseAPayloadWhichIsNotJSON", have: encode("secret"), err: ErrLogoutTokenInvalid},
+		{name: "ShouldRefuseANullPayload", have: encode("null"), err: ErrLogoutTokenInvalid},
+		{name: "ShouldRefuseARepeatedIssuer", have: encode(`{"iss":"secret","iss":"a","aud":"b"}`), err: ErrLogoutTokenInvalid},
+		{name: "ShouldRefuseTrailingData", have: encode(`{"iss":"secret","aud":"b"}{}`), err: ErrLogoutTokenInvalid},
+		{name: "ShouldRefuseNoIssuer", have: encode(`{"aud":"secret"}`), err: ErrLogoutTokenInvalid},
+		{name: "ShouldRefuseAnIssuerOfAWrongType", have: encode(`{"iss":1,"aud":"secret"}`), err: ErrLogoutTokenInvalid},
+		{name: "ShouldRefuseNoAudience", have: encode(`{"iss":"secret"}`), err: ErrLogoutTokenInvalid},
+		{name: "ShouldRefuseAnEmptyAudience", have: encode(`{"iss":"secret","aud":[]}`), err: ErrLogoutTokenInvalid},
+		{name: "ShouldRefuseAnAudienceWithANumber", have: encode(`{"iss":"secret","aud":["b",1]}`), err: ErrLogoutTokenInvalid},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			issuer, audience, err := UnverifiedLogoutTokenTarget(tc.have)
+
+			assert.Equal(t, tc.issuer, issuer)
+			assert.Equal(t, tc.audience, audience)
+
+			if tc.err != nil {
+				require.ErrorIs(t, err, tc.err)
+				assert.NotContains(t, err.Error(), "secret")
+
+				return
+			}
+
+			require.NoError(t, err)
+		})
+	}
+}
+
 func TestBackChannelLogout(t *testing.T) {
 	keys := newTestKeys(t)
 	now := testNow.Unix()
@@ -187,12 +236,8 @@ func TestBackChannelLogout(t *testing.T) {
 		session   string
 	}{
 		{name: "ShouldAcceptAToken", typ: jwtTypeLogout},
-		{name: "ShouldAcceptATokenWithoutAType"},
-		{name: "ShouldAcceptATypeOfJWT", typ: "JWT"},
-		{name: "ShouldAcceptATypeInLowerCase", typ: "jwt"},
 		{name: "ShouldAcceptATypeInUpperCase", typ: "LOGOUT+JWT"},
 		{name: "ShouldAcceptATypeWithTheMediaTypePrefix", typ: "application/logout+jwt"},
-		{name: "ShouldAcceptATypeWithTheMediaTypePrefixInUpperCase", typ: "APPLICATION/JWT"},
 		{name: "ShouldRefuseAnAccessTokenType", typ: jwtTypeAccessToken, err: ErrClaimInvalid},
 		{name: "ShouldRefuseASecurityEventType", typ: jwtTypeSecurityEvent, err: ErrClaimInvalid},
 		{name: "ShouldRefuseAnIntrospectionType", typ: jwtTypeIntrospection, err: ErrClaimInvalid},
@@ -265,7 +310,7 @@ func TestBackChannelLogout(t *testing.T) {
 
 		{name: "ShouldRefuseAnIDToken", payload: `{"iss":"https://idp.example.com","sub":"secret-subject","aud":"client","exp":4102444800,"iat":0,"nonce":"secret-nonce"}`, err: ErrClaimInvalid},
 		{name: "ShouldRefuseAnIDTokenWithASession", payload: `{"iss":"https://idp.example.com","sub":"secret-subject","sid":"secret-session","aud":"client","exp":4102444800,"iat":0,"nonce":"secret-nonce"}`, err: ErrClaimInvalid},
-		{name: "ShouldRefuseAnIDTokenWithASessionAndNoNonce", typ: "JWT", payload: `{"iss":"https://idp.example.com","sub":"secret-subject","sid":"secret-session","aud":"client","exp":4102444800,"iat":0,"jti":"secret-id"}`, err: ErrClaimInvalid},
+		{name: "ShouldRefuseAnIDTokenWithASessionAndNoNonce", typ: "JWT", configure: func(c *Config) { c.AllowUntypedLogoutTokens = true }, payload: `{"iss":"https://idp.example.com","sub":"secret-subject","sid":"secret-session","aud":"client","exp":4102444800,"iat":0,"jti":"secret-id"}`, err: ErrClaimInvalid},
 		{name: "ShouldRefuseASignedAuthorizationResponse", payload: `{"iss":"https://idp.example.com","aud":"client","exp":4102444800,"code":"secret-code","state":"secret-state"}`, err: ErrClaimInvalid},
 
 		{name: "ShouldRefuseARepeatedID", payload: payload(nil, `,"jti":"secret-other"}`), err: ErrClaimInvalid},
@@ -292,15 +337,15 @@ func TestBackChannelLogout(t *testing.T) {
 
 		{name: "ShouldAcceptAnEncryptedToken", token: seal(t, decryption, signLogoutToken(t, keys, jwtTypeLogout, nil)), configure: encryptedIDToken(decryption)},
 		{name: "ShouldRefuseAPlainTokenWithEncryption", configure: encryptedIDToken(decryption), err: ErrDecryptionFailed},
-		{name: "ShouldRefuseAnEncryptedTokenWithoutEncryption", token: seal(t, decryption, signLogoutToken(t, keys, nil, nil)), err: ErrSignatureInvalid},
-		{name: "ShouldRefuseAnotherAlgOfTheEncryption", token: encryptTo(t, algECDHES, testEncEnc, decryption.ecdsa.Public(), "ec", signLogoutToken(t, keys, nil, nil)), configure: encryptedIDToken(decryption), err: ErrDecryptionFailed},
-		{name: "ShouldRefuseAnotherEncOfTheEncryption", token: encryptTo(t, testEncAlg, encA128GCM, decryption.ecdsa.Public(), "ec", signLogoutToken(t, keys, nil, nil)), configure: encryptedIDToken(decryption), err: ErrDecryptionFailed},
+		{name: "ShouldRefuseAnEncryptedTokenWithoutEncryption", token: seal(t, decryption, signLogoutToken(t, keys, jwtTypeLogout, nil)), err: ErrSignatureInvalid},
+		{name: "ShouldRefuseAnotherAlgOfTheEncryption", token: encryptTo(t, algECDHES, testEncEnc, decryption.ecdsa.Public(), "ec", signLogoutToken(t, keys, jwtTypeLogout, nil)), configure: encryptedIDToken(decryption), err: ErrDecryptionFailed},
+		{name: "ShouldRefuseAnotherEncOfTheEncryption", token: encryptTo(t, testEncAlg, encA128GCM, decryption.ecdsa.Public(), "ec", signLogoutToken(t, keys, jwtTypeLogout, nil)), configure: encryptedIDToken(decryption), err: ErrDecryptionFailed},
 		{name: "ShouldRefuseWhatIsNotATokenWithEncryption", token: "secret-token", configure: encryptedIDToken(decryption), err: ErrDecryptionFailed},
-		{name: "ShouldPostponeATokenForAnotherDecryptionKey", token: encryptTo(t, testEncAlg, testEncEnc, decryption.otherECDSA.Public(), "ec", signLogoutToken(t, keys, nil, nil)), configure: encryptedIDToken(decryption), err: ErrDecryptionFailed, later: true},
-		{name: "ShouldPostponeAnUnknownDecryptionKeyID", token: encryptTo(t, testEncAlg, testEncEnc, decryption.ecdsa.Public(), "unknown", signLogoutToken(t, keys, nil, nil)), configure: encryptedIDToken(decryption), err: ErrDecryptionFailed, later: true},
+		{name: "ShouldPostponeATokenForAnotherDecryptionKey", token: encryptTo(t, testEncAlg, testEncEnc, decryption.otherECDSA.Public(), "ec", signLogoutToken(t, keys, jwtTypeLogout, nil)), configure: encryptedIDToken(decryption), err: ErrDecryptionFailed, later: true},
+		{name: "ShouldPostponeAnUnknownDecryptionKeyID", token: encryptTo(t, testEncAlg, testEncEnc, decryption.ecdsa.Public(), "unknown", signLogoutToken(t, keys, jwtTypeLogout, nil)), configure: encryptedIDToken(decryption), err: ErrDecryptionFailed, later: true},
 		{
 			name: "ShouldPostponeATokenWithoutADecryptionKeyOfTheAlgorithm", err: ErrDecryptionFailed, later: true,
-			token: encryptTo(t, testEncAlg, testEncEnc, decryption.ecdsa.Public(), "", signLogoutToken(t, keys, nil, nil)),
+			token: encryptTo(t, testEncAlg, testEncEnc, decryption.ecdsa.Public(), "", signLogoutToken(t, keys, jwtTypeLogout, nil)),
 			configure: func(c *Config) {
 				encryptedIDToken(decryption)(c)
 				c.DecryptionKeys = StaticDecryptionKeys(&jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: decryption.rsa}}})
@@ -309,7 +354,7 @@ func TestBackChannelLogout(t *testing.T) {
 		{name: "ShouldRefuseWhatIsEncryptedAndNotSigned", token: seal(t, decryption, "secret-content"), configure: encryptedIDToken(decryption), err: ErrSignatureInvalid},
 		{
 			name: "ShouldPostponeATokenWhichADeviceFailsToDecrypt", err: ErrDecryptionFailed, later: true,
-			token: encryptTo(t, algRSAOAEP, testEncEnc, decryption.rsa.Public(), "rsa", signLogoutToken(t, keys, nil, nil)),
+			token: encryptTo(t, algRSAOAEP, testEncEnc, decryption.rsa.Public(), "rsa", signLogoutToken(t, keys, jwtTypeLogout, nil)),
 			configure: func(c *Config) {
 				c.IDTokenEncryption = Encryption{Alg: algRSAOAEP, Enc: testEncEnc}
 				c.DecryptionKeys = StaticDecryptionKeys(&jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: opaqueRSA{decryption.otherRSA}, KeyID: "rsa"}}})
@@ -317,7 +362,7 @@ func TestBackChannelLogout(t *testing.T) {
 		},
 		{
 			name: "ShouldRefuseAWrongClaimInAnEncryptedToken", err: ErrClaimInvalid,
-			token:     seal(t, decryption, signLogoutToken(t, keys, nil, claim(paramIssuer, "secret-issuer"))),
+			token:     seal(t, decryption, signLogoutToken(t, keys, jwtTypeLogout, claim(paramIssuer, "secret-issuer"))),
 			configure: encryptedIDToken(decryption),
 		},
 	}
@@ -340,9 +385,9 @@ func TestBackChannelLogout(t *testing.T) {
 				token = ""
 			case token != "":
 			case tc.payload != "":
-				token = signPayload(t, keys.rsa, algRS256, tc.typ, []byte(tc.payload))
+				token = signPayload(t, keys.rsa, algRS256, cmp.Or(tc.typ, any(jwtTypeLogout)), []byte(tc.payload))
 			default:
-				token = signLogoutToken(t, keys, tc.typ, tc.claims)
+				token = signLogoutToken(t, keys, cmp.Or(tc.typ, any(jwtTypeLogout)), tc.claims)
 			}
 
 			sessions := &endedSessions{}
@@ -397,6 +442,48 @@ func TestBackChannelLogout(t *testing.T) {
 	}
 }
 
+func TestBackChannelLogoutType(t *testing.T) {
+	keys := newTestKeys(t)
+
+	testCases := []struct {
+		name     string
+		have     any
+		untyped  bool
+		expected error
+	}{
+		{name: "ShouldAcceptTheType", have: jwtTypeLogout},
+		{name: "ShouldAcceptTheTypeWhenUntypedIsAllowed", have: jwtTypeLogout, untyped: true},
+		{name: "ShouldRefuseNoType", expected: ErrClaimInvalid},
+		{name: "ShouldRefuseATypeOfJWT", have: "JWT", expected: ErrClaimInvalid},
+		{name: "ShouldRefuseATypeOfJWTWithTheMediaTypePrefix", have: "application/jwt", expected: ErrClaimInvalid},
+		{name: "ShouldAcceptNoTypeWhenUntypedIsAllowed", untyped: true},
+		{name: "ShouldAcceptATypeOfJWTWhenUntypedIsAllowed", have: "JWT", untyped: true},
+		{name: "ShouldAcceptATypeInLowerCaseWhenUntypedIsAllowed", have: "jwt", untyped: true},
+		{name: "ShouldAcceptATypeWithTheMediaTypePrefixWhenUntypedIsAllowed", have: "APPLICATION/JWT", untyped: true},
+		{name: "ShouldRefuseAnAccessTokenTypeWhenUntypedIsAllowed", have: jwtTypeAccessToken, untyped: true, expected: ErrClaimInvalid},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			client := newIDTokenClient(t, keys, func(c *Config) { c.AllowUntypedLogoutTokens = tc.untyped })
+			sessions := &endedSessions{}
+
+			err := client.BackChannelLogout(t.Context(), signLogoutToken(t, keys, tc.have, nil), sessions.end)
+
+			if tc.expected != nil {
+				require.ErrorIs(t, err, tc.expected)
+				require.ErrorIs(t, err, ErrLogoutTokenInvalid)
+				assert.Empty(t, sessions.tokens)
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Len(t, sessions.tokens, 1)
+		})
+	}
+}
+
 func TestBackChannelLogoutShouldGiveTheContextOfTheCaller(t *testing.T) {
 	type key struct{}
 
@@ -405,7 +492,7 @@ func TestBackChannelLogoutShouldGiveTheContextOfTheCaller(t *testing.T) {
 	client := newIDTokenClient(t, keys, func(c *Config) { c.LogoutReplay = replay })
 	ctx := context.WithValue(t.Context(), key{}, "caller")
 
-	require.NoError(t, client.BackChannelLogout(ctx, signLogoutToken(t, keys, nil, nil), func(actual context.Context, _ LogoutToken) error {
+	require.NoError(t, client.BackChannelLogout(ctx, signLogoutToken(t, keys, jwtTypeLogout, nil), func(actual context.Context, _ LogoutToken) error {
 		assert.Equal(t, ctx, actual)
 
 		return nil
@@ -417,7 +504,7 @@ func TestBackChannelLogoutShouldGiveTheContextOfTheCaller(t *testing.T) {
 func TestBackChannelLogoutErrors(t *testing.T) {
 	keys := newTestKeys(t)
 	decryption := newDecryptionKeys(t)
-	token := signLogoutToken(t, keys, nil, nil)
+	token := signLogoutToken(t, keys, jwtTypeLogout, nil)
 	down := errors.New("the keys are down")
 
 	testCases := []struct {
@@ -544,7 +631,7 @@ func TestBackChannelLogoutKeys(t *testing.T) {
 	}
 
 	token := func(t *testing.T, provider *testProvider, key *rsa.PrivateKey, kid, id string) string {
-		return signIDToken(t, jose.JSONWebKey{Key: key, KeyID: kid}, algRS256, testLogoutClaims(map[string]any{claimIssuer: provider.URL, claimID: id}))
+		return signLogoutTokenWith(t, jose.JSONWebKey{Key: key, KeyID: kid}, algRS256, jwtTypeLogout, map[string]any{claimIssuer: provider.URL, claimID: id})
 	}
 
 	t.Run("ShouldUseRotatedKeys", func(t *testing.T) {
@@ -600,7 +687,7 @@ func TestBackChannelLogoutShouldPostponeAKeyWhichMayBeNew(t *testing.T) {
 	}
 
 	sign := func(t *testing.T, provider *testProvider, key *rsa.PrivateKey, kid, id string) string {
-		return signIDToken(t, jose.JSONWebKey{Key: key, KeyID: kid}, algRS256, testLogoutClaims(map[string]any{claimIssuer: provider.URL, claimID: id}))
+		return signLogoutTokenWith(t, jose.JSONWebKey{Key: key, KeyID: kid}, algRS256, jwtTypeLogout, map[string]any{claimIssuer: provider.URL, claimID: id})
 	}
 
 	testCases := []struct {
@@ -673,7 +760,7 @@ func TestBackChannelLogoutShouldAcceptATokenAfterADeviceHasFailed(t *testing.T) 
 		}})
 	})
 
-	token := encryptTo(t, algRSAOAEP, testEncEnc, decryption.rsa.Public(), "rsa", signLogoutToken(t, keys, nil, nil))
+	token := encryptTo(t, algRSAOAEP, testEncEnc, decryption.rsa.Public(), "rsa", signLogoutToken(t, keys, jwtTypeLogout, nil))
 	sessions := &endedSessions{}
 
 	err := client.BackChannelLogout(t.Context(), token, sessions.end)
@@ -733,7 +820,7 @@ func TestBackChannelLogoutShouldLimitTheExpiryOfTheRecord(t *testing.T) {
 			replay := &spyReplay{}
 			client := newIDTokenClient(t, keys, func(c *Config) { c.LogoutReplay = replay })
 
-			require.NoError(t, client.BackChannelLogout(t.Context(), signLogoutToken(t, keys, nil, map[string]any{claimExpiry: tc.have}), (&endedSessions{}).end))
+			require.NoError(t, client.BackChannelLogout(t.Context(), signLogoutToken(t, keys, jwtTypeLogout, map[string]any{claimExpiry: tc.have}), (&endedSessions{}).end))
 
 			require.Len(t, replay.expires, 1)
 			assert.Equal(t, tc.expected, replay.expires[0])
@@ -749,7 +836,7 @@ func TestBackChannelLogoutShouldTakeTheExpiryBeforeTheCallback(t *testing.T) {
 	replay := &spyReplay{}
 	client := newIDTokenClient(t, keys, func(c *Config) { c.LogoutReplay = replay })
 
-	require.NoError(t, client.BackChannelLogout(t.Context(), signLogoutToken(t, keys, nil, nil), func(_ context.Context, token LogoutToken) error {
+	require.NoError(t, client.BackChannelLogout(t.Context(), signLogoutToken(t, keys, jwtTypeLogout, nil), func(_ context.Context, token LogoutToken) error {
 		delete(token.Claims, claimExpiry)
 
 		return nil
@@ -892,7 +979,7 @@ func TestBackChannelLogoutReplay(t *testing.T) {
 				c.LogoutReplay = replay
 			})
 
-			require.NoError(t, client.BackChannelLogout(t.Context(), signLogoutToken(t, keys, nil, map[string]any{claimAudience: id}), sessions.end))
+			require.NoError(t, client.BackChannelLogout(t.Context(), signLogoutToken(t, keys, jwtTypeLogout, map[string]any{claimAudience: id}), sessions.end))
 		}
 
 		assert.Len(t, sessions.tokens, 2)
@@ -905,7 +992,7 @@ func TestBackChannelLogoutReplay(t *testing.T) {
 			c.Leeway = 30 * time.Second
 		})
 
-		require.NoError(t, client.BackChannelLogout(t.Context(), signLogoutToken(t, keys, nil, map[string]any{claimID: "bWJq"}), (&endedSessions{}).end))
+		require.NoError(t, client.BackChannelLogout(t.Context(), signLogoutToken(t, keys, jwtTypeLogout, map[string]any{claimID: "bWJq"}), (&endedSessions{}).end))
 
 		assert.Equal(t, []string{"bq5lkTZPe0RH__u1cYXPNdIw6poVGx1TLztfHza-fbk"}, replay.recorded)
 		require.Len(t, replay.expires, 1)
@@ -996,7 +1083,7 @@ func FuzzLogoutToken(f *testing.F) {
 	forged, err := json.Marshal(testLogoutClaims(map[string]any{claimExpiry: 4102444800, ClaimSubject: "forged"}))
 	require.NoError(f, err)
 
-	valid := signPayload(f, keys.ecdsa, algES256, nil, claims)
+	valid := signPayload(f, keys.ecdsa, algES256, jwtTypeLogout, claims)
 
 	sessions := &endedSessions{}
 	require.NoError(f, client.BackChannelLogout(f.Context(), valid, sessions.end))
@@ -1007,9 +1094,9 @@ func FuzzLogoutToken(f *testing.F) {
 	for _, seed := range []string{
 		"", ".", "..", "a.b.c", "a.b.c.d.e", "eyJhbGciOiJub25lIn0.e30.", `{"payload":"e30","signatures":[]}`,
 		valid,
-		signPayload(f, other, algES256, nil, forged),
-		signPayload(f, keys.rsa, algRS256, nil, forged),
-		signPayload(f, []byte("0123456789012345678901234567890123456789"), algHS256, nil, forged),
+		signPayload(f, other, algES256, jwtTypeLogout, forged),
+		signPayload(f, keys.rsa, algRS256, jwtTypeLogout, forged),
+		signPayload(f, []byte("0123456789012345678901234567890123456789"), algHS256, jwtTypeLogout, forged),
 	} {
 		f.Add(seed)
 	}
@@ -1055,10 +1142,16 @@ func testLogoutClaims(changes map[string]any) map[string]any {
 func signLogoutToken(t testing.TB, keys testKeys, typ any, changes map[string]any) string {
 	t.Helper()
 
+	return signLogoutTokenWith(t, keys.rsa, algRS256, typ, changes)
+}
+
+func signLogoutTokenWith(t testing.TB, key any, alg SigningAlg, typ any, changes map[string]any) string {
+	t.Helper()
+
 	payload, err := json.Marshal(testLogoutClaims(changes))
 	require.NoError(t, err)
 
-	return signPayload(t, keys.rsa, algRS256, typ, payload)
+	return signPayload(t, key, alg, typ, payload)
 }
 
 type spyReplay struct {

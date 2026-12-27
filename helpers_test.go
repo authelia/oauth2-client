@@ -141,7 +141,10 @@ func (p *testProvider) config() Config {
 		Auth:       ClientSecretBasic(testSecret),
 		Scopes:     []string{ScopeOpenID},
 		HTTPClient: p.Client(),
-		Clock:      func() time.Time { return testNow },
+
+		AllowUndeclaredPKCE:         true,
+		AllowMissingIssuerParameter: true,
+		Clock:                       func() time.Time { return testNow },
 	}
 }
 

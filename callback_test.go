@@ -507,7 +507,7 @@ func TestCallbackIssuer(t *testing.T) {
 	})
 
 	t.Run("ShouldRequireTheIssuerOfAnError", func(t *testing.T) {
-		test := newCallbackTest(t, func(c *Config) { c.RequireIssuerParameter = true })
+		test := newCallbackTest(t, func(c *Config) { c.AllowMissingIssuerParameter = false })
 		state := test.authorize(t)
 
 		_, err := test.client.Callback(t.Context(), state, ResponseModeQuery,
@@ -517,7 +517,7 @@ func TestCallbackIssuer(t *testing.T) {
 	})
 
 	t.Run("ShouldRequireTheIssuerWhenOnlyTheConfigurationDoes", func(t *testing.T) {
-		test := newCallbackTest(t, func(c *Config) { c.RequireIssuerParameter = true })
+		test := newCallbackTest(t, func(c *Config) { c.AllowMissingIssuerParameter = false })
 		state := test.authorize(t)
 
 		state.IssuerRequired = false

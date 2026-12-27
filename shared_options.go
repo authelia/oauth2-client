@@ -112,9 +112,9 @@ func (f accessOption) applyRefresh(o *refreshOptions) error {
 // WithScopes requests these scopes, such as [ScopeProfile]. Each value may be a space delimited list. Without a scope
 // nothing is sent, and the last option wins.
 //
-// They replace [Config.Scopes], except for [Client.Refresh], where they narrow the access token. The server then refuses a
-// scope which was not granted. Result.Scopes and Result.GrantedScopes are not changed, so a later refresh without this
-// option asks for what was originally granted.
+// They replace [Config.Scopes], except for [Client.Refresh], where they narrow the access token. A scope which
+// was not granted is then refused, see [Config.AllowUngrantedScopes]. Result.Scopes and Result.GrantedScopes are not
+// changed, so a later refresh without this option asks for what was originally granted.
 func WithScopes(scopes ...string) AccessOption {
 	scopes = splitScopes(scopes)
 

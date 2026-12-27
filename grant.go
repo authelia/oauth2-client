@@ -79,7 +79,7 @@ func (c *Client) requestToken(ctx context.Context, resolved *resolvedMetadata, f
 	}
 
 	// The time is made UTC, which also removes the monotonic reading, so that a stored Result is equal to the original.
-	binding := tokenBinding{thumbprint: key.Thumbprint(), allowUnbound: c.config.AllowUnboundTokens}
+	binding := tokenBinding{thumbprint: key.Thumbprint(), allowUnbound: c.config.AllowUnboundTokens, allowMissing: c.config.AllowMissingTokenType}
 
 	token, idToken, err := parseTokenResponse(response, requested, c.config.Clock().UTC(), binding)
 	if err != nil {

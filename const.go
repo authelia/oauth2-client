@@ -500,6 +500,7 @@ const (
 )
 
 var (
+	// ASVS v5.0.0-11.3.1: 'RSA1_5' is left out, as its padding is weak.
 	rsaEncryptionAlgs = []KeyManagementAlg{
 		KeyManagementAlgRSAOAEP, KeyManagementAlgRSAOAEP256, KeyManagementAlgRSAOAEP384, KeyManagementAlgRSAOAEP512,
 	}
@@ -540,6 +541,7 @@ var (
 		KeyManagementAlgHPKE7,
 	}
 
+	// ASVS v5.0.0-11.3.3: each of these is authenticated.
 	contentEncryptions = []ContentEncryptionAlg{
 		ContentEncryptionAlgA128CBCHS256, ContentEncryptionAlgA192CBCHS384, ContentEncryptionAlgA256CBCHS512,
 		ContentEncryptionAlgA128GCM, ContentEncryptionAlgA192GCM, ContentEncryptionAlgA256GCM,

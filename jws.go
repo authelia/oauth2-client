@@ -149,6 +149,7 @@ func verifyWithKeys(signed *jose.JSONWebSignature, set *jose.JSONWebKeySet, alg 
 		}
 
 		// The whole key is passed so that jose also applies its 'key_ops'.
+		// ASVS v5.0.0-9.1.3: the key is one of the issuer, and never one which a 'jwk', 'jku' or 'x5u' header names.
 		payload, verifyErr := signed.Verify(key)
 		if verifyErr == nil {
 			return payload, nil

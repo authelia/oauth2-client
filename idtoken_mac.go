@@ -49,6 +49,7 @@ func (m *IDTokenMAC) verify(raw string) (payload []byte, typ string, err error) 
 		return nil, "", err
 	}
 
+	// ASVS v5.0.0-9.1.1: the MAC is verified before the payload is used.
 	if payload, err = signed.Verify(m.secret); err != nil {
 		return nil, "", ErrSignatureInvalid
 	}
@@ -58,6 +59,7 @@ func (m *IDTokenMAC) verify(raw string) (payload []byte, typ string, err error) 
 
 func validateIDTokenMAC(config Config) error {
 	switch {
+	// ASVS v5.0.0-9.1.2: a symmetric algorithm cannot be chosen beside the asymmetric ones, against key confusion.
 	case config.IDTokenMAC == nil && isHMAC(config.IDTokenSigningAlg):
 		return fmt.Errorf("%w: id tokens which are signed with the client secret need Config.IDTokenMAC from NewIDTokenMAC, not Config.IDTokenSigningAlg", ErrConfigInvalid)
 	case config.IDTokenMAC == nil:

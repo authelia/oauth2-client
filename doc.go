@@ -233,8 +233,9 @@
 // metadata or key set because the server fails, a token can start a request for it each time. So limit the rate of the
 // endpoint.
 //
-// An application with clients of several issuers needs a back-channel logout URI for each, as a token is not trusted
-// until it has been verified for one of them.
+// An application with several clients can give each a back-channel logout URI of its own, which a client with
+// Config.IDTokenEncryption needs. When they share one, [UnverifiedLogoutTokenTarget] says which client a token claims to be
+// for. That is not trusted until BackChannelLogout of that client has verified it.
 //
 // # Being signed out in the browser
 //
@@ -565,7 +566,7 @@
 //   - The flow is the authorization code flow, so neither [WithImplicitFlow] nor [WithHybridFlow] is used (Section
 //     5.3.2.2).
 //   - Config.RequirePAR is set (Section 5.3.3.2). PKCE with 'S256' is always used.
-//   - Config.RequireIssuerParameter is set, or Config.ResponseMode is a signed one (Section 5.3.3.2).
+//   - Config.AllowMissingIssuerParameter is not set, or Config.ResponseMode is a signed one (Section 5.3.3.2).
 //   - Every signature is of 'PS256', 'ES256' or 'EdDSA' (Section 5.4.1). By default 'RS256' is allowed and preferred, so
 //     Config.PermittedSigningAlgs must have only those three, which are its default with Config.RequireFAPI2. It is for
 //     what is selected from the metadata: an algorithm which is given is not checked against it, which are those of
@@ -598,8 +599,8 @@
 // another, the mix-up attack of RFC 9700 Section 4.4. The library cannot see which URI received a response, so the caller
 // must do one of these:
 //
-//   - set Config.RequireIssuerParameter, so that each response must name its issuer as RFC 9207 describes, which each
-//     server must support;
+//   - leave Config.AllowMissingIssuerParameter unset, so that each response must name its issuer as RFC 9207 describes,
+//     which each server must support;
 //   - use a signed response mode, Config.ResponseMode, whose response always names its issuer, which is checked. It only
 //     protects when every client which shares the redirect URI uses one; or
 //   - use a redirect URI for each issuer, and check that the response arrived at the one in State.RedirectURI before it
@@ -660,7 +661,25 @@
 // A caller which does not trust them must supply a Config.HTTPClient which refuses the addresses, and a
 // [Config.FetchClient] which does too when it sets one, as the URL of the keys comes from the metadata.
 //
+// # Servers which lack a protection
+//
+// What the library checks is required by default, also where a specification lets a server leave it out. Each of these
+// settings of the [Config] is for a server which lacks the support, and says what is lost:
+//
+//   - AllowUndeclaredPKCE, when the metadata does not say that the server supports PKCE.
+//   - AllowMissingIssuerParameter, when the authorization response has no 'iss' parameter.
+//   - AllowUntypedLogoutTokens, when a Logout Token does not have the type 'logout+jwt'.
+//   - AllowIncompleteUserInfo, when a signed UserInfo response has no 'iss' or 'aud' claim.
+//   - AllowMissingTokenType, when a token response has no 'token_type'.
+//   - AllowUngrantedScopes, when a token response names fewer scopes than were granted, as that of Microsoft Entra ID can.
+//   - AllowUnboundTokens, when the server does not bind the tokens to the DPoP key.
+//
+// AllowInsecureRedirectURI is for an application which cannot be reached with 'https', and not for a server.
+//
 // # Departures from OpenID Connect
+//
+// A Logout Token must have the 'typ' header 'logout+jwt', which OpenID Connect Back-Channel Logout only recommends, unless
+// [Config.AllowUntypedLogoutTokens] is set.
 //
 // One part of OpenID Connect Back-Channel Logout is not followed: an application is told to answer a logout which failed,
 // but may succeed later, with 503, although Section 2.8 says 400. A server which takes a 400 to be final would otherwise

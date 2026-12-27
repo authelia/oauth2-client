@@ -40,11 +40,12 @@ func (c *Client) ClientCredentials(ctx context.Context, opts ...GrantOption) (*R
 // client, and does not work with multiple factors of authentication. Use [Client.Authorize] or the device authorization
 // grant instead.
 func (c *Client) Password(ctx context.Context, username, password string, opts ...GrantOption) (*Result, error) {
-	// RFC 6749 Section 3.2 treats an empty parameter as an absent one.
+	// ASVS v5.0.0-10.4.4: this grant is not allowed. Nothing in the library uses it, only a caller.
 	if c.config.RequireFAPI2 {
 		return nil, fmt.Errorf("%w: Config.RequireFAPI2 does not allow the password grant (Section 5.3.2.1)", ErrOptionInvalid)
 	}
 
+	// RFC 6749 Section 3.2 treats an empty parameter as an absent one.
 	if username == "" || password == "" {
 		return nil, fmt.Errorf("%w: the username and password are required", ErrOptionInvalid)
 	}

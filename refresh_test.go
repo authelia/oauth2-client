@@ -440,25 +440,25 @@ func TestRefreshOptions(t *testing.T) {
 		granted  []string
 		response string
 	}{
-		{name: "ShouldSendTheStoredResources", resource: []string{testResourceA}, granted: []string{ScopeOpenID, "email"}},
+		{name: "ShouldSendTheStoredResources", resource: []string{testResourceA}, granted: []string{ScopeOpenID, "email", "address"}},
 		{
 			name:     "ShouldSendNarrowedScopes",
-			opts:     []RefreshOption{WithScopes("openid profile", "", "email")},
-			scope:    []string{"openid profile email"},
+			opts:     []RefreshOption{WithScopes("openid address", "", "email")},
+			scope:    []string{"openid address email"},
 			resource: []string{testResourceA},
-			granted:  []string{ScopeOpenID, "profile", "email"},
+			granted:  []string{ScopeOpenID, "address", "email"},
 		},
 		{
 			name:     "ShouldPreferTheScopesOfTheResponse",
-			opts:     []RefreshOption{WithScopes(ScopeOpenID, "profile")},
-			scope:    []string{"openid profile"},
+			opts:     []RefreshOption{WithScopes(ScopeOpenID, "email")},
+			scope:    []string{"openid email"},
 			resource: []string{testResourceA},
 			response: ScopeOpenID,
 			granted:  []string{ScopeOpenID},
 		},
 		{
 			name:     "ShouldUseTheLastScopes",
-			opts:     []RefreshOption{WithScopes("profile"), WithScopes("email")},
+			opts:     []RefreshOption{WithScopes("address"), WithScopes("email")},
 			scope:    []string{"email"},
 			resource: []string{testResourceA},
 			granted:  []string{"email"},
@@ -467,19 +467,19 @@ func TestRefreshOptions(t *testing.T) {
 			name:     "ShouldSendNoScopeForEmptyValues",
 			opts:     []RefreshOption{WithScopes("", " ")},
 			resource: []string{testResourceA},
-			granted:  []string{ScopeOpenID, "email"},
+			granted:  []string{ScopeOpenID, "email", "address"},
 		},
 		{
 			name:     "ShouldReplaceTheResources",
 			opts:     []RefreshOption{WithResources(testResourceB, ""), WithResources(testResourceC)},
 			resource: []string{testResourceB, testResourceC},
-			granted:  []string{ScopeOpenID, "email"},
+			granted:  []string{ScopeOpenID, "email", "address"},
 		},
 		{
 			name:     "ShouldKeepTheStoredResourcesForEmptyValues",
 			opts:     []RefreshOption{WithResources("")},
 			resource: []string{testResourceA},
-			granted:  []string{ScopeOpenID, "email"},
+			granted:  []string{ScopeOpenID, "email", "address"},
 		},
 	}
 
@@ -487,7 +487,7 @@ func TestRefreshOptions(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			test := newRefreshTest(t, nil)
 			result := test.signIn(t, nil, WithScopes(ScopeOpenID, "profile", "email"), WithResources(testResourceA))
-			result.GrantedScopes = []string{ScopeOpenID, "email"}
+			result.GrantedScopes = []string{ScopeOpenID, "email", "address"}
 			result.Token.Scopes = []string{ScopeOpenID}
 
 			members := test.refreshed(t, result, nil)
@@ -504,7 +504,7 @@ func TestRefreshOptions(t *testing.T) {
 			assert.Equal(t, tc.resource, test.token.requests[0].form[paramResource])
 			assert.Equal(t, tc.granted, refreshed.Token.Scopes)
 			assert.Equal(t, []string{ScopeOpenID, "profile", "email"}, refreshed.Scopes)
-			assert.Equal(t, []string{ScopeOpenID, "email"}, refreshed.GrantedScopes)
+			assert.Equal(t, []string{ScopeOpenID, "email", "address"}, refreshed.GrantedScopes)
 			assert.Equal(t, []string{testResourceA}, refreshed.Resources)
 		})
 	}
@@ -537,6 +537,44 @@ func TestRefreshOptions(t *testing.T) {
 		require.ErrorIs(t, err, ErrOptionInvalid)
 		assert.Empty(t, test.token.requests)
 	})
+}
+
+func TestRefreshShouldOnlyAskForGrantedScopes(t *testing.T) {
+	testCases := []struct {
+		name    string
+		granted []string
+		allow   bool
+		have    []string
+		err     error
+	}{
+		{name: "ShouldAcceptAGrantedScope", granted: []string{ScopeOpenID, "email"}, have: []string{"email"}},
+		{name: "ShouldRefuseAnotherScope", granted: []string{ScopeOpenID, "email"}, have: []string{"email", "profile"}, err: ErrOptionInvalid},
+		{name: "ShouldRefuseAnotherCase", granted: []string{ScopeOpenID, "email"}, have: []string{"Email"}, err: ErrOptionInvalid},
+		{name: "ShouldRefuseEveryScopeWhenNoneWasGranted", granted: []string{}, have: []string{"email"}, err: ErrOptionInvalid},
+		{name: "ShouldAcceptAnotherScopeWhenAllowed", granted: []string{ScopeOpenID}, allow: true, have: []string{"profile"}},
+		{name: "ShouldAcceptEveryScopeWhenTheGrantIsNotKnown", have: []string{"profile"}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			test := newRefreshTest(t, func(c *Config) { c.AllowUngrantedScopes = tc.allow })
+			result := test.signIn(t, nil)
+			result.GrantedScopes = tc.granted
+			test.respond(http.StatusOK, test.refreshed(t, result, nil))
+
+			_, err := test.client.Refresh(t.Context(), result, WithScopes(tc.have...))
+			require.ErrorIs(t, err, tc.err)
+
+			if tc.err != nil {
+				assert.Empty(t, test.token.requests)
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.have, test.token.requests[0].form[paramScope])
+		})
+	}
 }
 
 func TestRefreshGrantedScopes(t *testing.T) {

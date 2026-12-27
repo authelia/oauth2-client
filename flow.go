@@ -65,7 +65,7 @@ func (f flow) defaultMode() ResponseMode {
 // [ResponseModeFragment], in [WithResponseMode] or [Config.ResponseMode], a page of the application has to send it the
 // response, see [CallbackFragment]. Another [WithResponseMode] is [ErrOptionInvalid]. A form post comes from the site of the
 // server, so a cookie which finds the [State] needs 'SameSite=None'. The redirect URI must not use the 'http' scheme,
-// except with a loopback host.
+// except with a loopback host, whatever [Config.AllowInsecureRedirectURI] says.
 //
 // The tokens of the [Result] are those of the response. With [ImplicitIDToken] its Token is empty, so it signs the end user
 // in and can do nothing else. There is never a refresh token.
@@ -109,12 +109,15 @@ func (o *authorizeOptions) settleFlow(config Config, redirectURI string) error {
 	flow := flows[o.responseType]
 
 	switch {
+	case flow.codeOnly() && !config.AllowInsecureRedirectURI && !isProtectedRedirect(redirectURI):
+		return fmt.Errorf("%w: the redirect uri must not use the http scheme, except with a loopback host, without Config.AllowInsecureRedirectURI", ErrOptionInvalid)
 	case flow.codeOnly():
 		return nil
 	case !o.openID():
 		return fmt.Errorf("%w: the implicit and hybrid flows need the %s scope", ErrOptionInvalid, ScopeOpenID)
 	case !isProtectedRedirect(redirectURI):
 		return fmt.Errorf("%w: the redirect uri of the implicit and hybrid flows must not use the http scheme, except with a loopback host", ErrOptionInvalid)
+	// ASVS v5.0.0-10.4.4: an access token in the response is not allowed. It is only requested when the caller chooses it.
 	case flow.token && config.DPoP != nil && !config.AllowUnboundTokens:
 		return fmt.Errorf("%w: an access token of the authorization response cannot be bound with Config.DPoP, which needs Config.AllowUnboundTokens",
 			ErrOptionInvalid)

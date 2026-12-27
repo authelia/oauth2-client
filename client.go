@@ -211,23 +211,28 @@ type Config struct {
 	// RequirePAR sends every authorization request as a pushed authorization request.
 	RequirePAR bool
 
-	// RequirePKCESupport refuses a login which gets a code when the metadata does not list the 'S256' code challenge
-	// method, with [ErrMetadataUnsupported] from [Client.Authorize]. The library always uses PKCE, but a server which does
-	// not know it ignores it, and RFC 8414 says that metadata without the list means so. The State and Nonce then still
-	// protect the login. When it is false only a list without 'S256' is refused, as some servers support PKCE and do not
-	// say so. For such a server set Config.Metadata.CodeChallengeMethodsSupported once its documentation says that it does.
-	RequirePKCESupport bool
+	// AllowUndeclaredPKCE permits a login which gets a code when the metadata has no list of code challenge methods. When it
+	// is false that is [ErrMetadataUnsupported] from [Client.Authorize]. The library always uses PKCE, but a server which
+	// does not know it ignores it, and RFC 8414 says that metadata without the list means so. Set this for a server which
+	// does not support PKCE: the State and Nonce then still protect the login. For one which does and does not say so, set
+	// Config.Metadata.CodeChallengeMethodsSupported instead. A list without 'S256' is always refused.
+	AllowUndeclaredPKCE bool
 
 	// RequestObjects, from [NewRequestObjects], signs the parameters of every authorization request into a request object,
 	// as defined by RFC 9101, so that they cannot be changed on the way to the server. Only the configuration turns this on:
 	// a server which requires it while this is nil is an error from [Client.Authorize].
 	RequestObjects *RequestObjects
 
-	// RequireIssuerParameter must be true when clients for different issuers share a redirect URI, unless each of them uses
-	// a signed ResponseMode. Otherwise each issuer needs its own redirect URI, and the caller must check that the response
-	// arrived at the one in State.RedirectURI before it calls Callback,
-	// or choose the client which reads the response by the URI at which it arrived.
-	RequireIssuerParameter bool
+	// AllowMissingIssuerParameter accepts an authorization response without the 'iss' parameter of RFC 9207, from a server
+	// which does not support it. When it is false that is [ErrIssuerMissing] from [Client.Callback], unless the ResponseMode
+	// is a signed one, whose response always names its issuer. A server whose metadata says that it sends the parameter
+	// must always do so, and one which names another issuer is always refused.
+	//
+	// Clients for different issuers must not share a redirect URI when this is set for one of them without a signed
+	// ResponseMode. Each issuer then needs its own, and the caller must check that the response arrived at the one in
+	// State.RedirectURI before it calls Callback, or choose the client which reads the response by the URI at which it
+	// arrived.
+	AllowMissingIssuerParameter bool
 
 	// IDTokenSigningAlg is the algorithm which must sign ID Tokens and Logout Tokens with a key of the authorization
 	// server. When empty it is selected from the metadata. For the client secret set IDTokenMAC instead.
@@ -248,12 +253,38 @@ type Config struct {
 	// must also have an 'azp' claim which names the client.
 	TrustedAudiences []string
 
+	// AllowUntypedLogoutTokens accepts a Logout Token without a 'typ' header, or with that of any JWT, 'JWT'. When it is
+	// false only 'logout+jwt' is accepted, so that no other token of the server can be taken for one. OpenID Connect
+	// Back-Channel Logout 1.0 Section 2.4 only recommends that a server sends it, so set this for a server which does not:
+	// its logouts are otherwise refused with [ErrLogoutTokenInvalid], and the sessions stay. The other checks of
+	// [Client.BackChannelLogout] are made regardless.
+	AllowUntypedLogoutTokens bool
+
 	// AuthorizationSigningAlg is the algorithm which must sign authorization responses in a signed response mode. When
 	// empty it is selected from the metadata. It has no effect in the other modes.
 	AuthorizationSigningAlg SigningAlg
 
 	// UserInfoSigningAlg is the algorithm which must sign UserInfo responses. When empty they are plain JSON.
 	UserInfoSigningAlg SigningAlg
+
+	// AllowInsecureRedirectURI lets the authorization code flow use a redirect URI with the 'http' scheme and a host which
+	// is not a loopback one, for an application which cannot be reached with 'https'. Anyone on the network can then read
+	// the code and the state, or change the answer, and take over the login. When it is false, [Client.Authorize] refuses
+	// such a URI as [ErrOptionInvalid]. A loopback host and a private-use scheme are always accepted, and the Implicit and
+	// Hybrid Flows never use such a URI.
+	AllowInsecureRedirectURI bool
+
+	// AllowMissingTokenType takes a token response without a 'token_type', which OAuth 2.0 Section 5.1 requires, to be
+	// for a 'Bearer' token. With a DPoP proof it then needs AllowUnboundTokens too. When it is false such an answer is
+	// [ErrResponseInvalid], after the code or refresh token was used, so its tokens are lost. Another type is always
+	// refused.
+	AllowMissingTokenType bool
+
+	// AllowUngrantedScopes lets [Client.Refresh] ask with [WithScopes] for a scope which is not in Result.GrantedScopes. It
+	// is for a server whose token response names fewer scopes than the end user granted, such as Microsoft Entra ID, which
+	// only names those of the one API which the access token is for. The server then decides. When it is false such a
+	// scope is [ErrOptionInvalid] before the refresh token is sent. Nothing is checked when GrantedScopes is nil.
+	AllowUngrantedScopes bool
 
 	// AllowIncompleteUserInfo accepts a signed UserInfo response without an 'iss' or 'aud' claim, which OpenID Connect
 	// Core 1.0 Section 5.3.2 requires. They are still checked when they are present. Without 'aud' nothing shows that the
@@ -313,9 +344,9 @@ type Config struct {
 	// [NewHTTPClient] has no Config, so it is given the same keys with [WithDPoPKeys].
 	DPoP DPoPKeys
 
-	// AllowUnboundTokens accepts a 'Bearer' token, or one without a type, in answer to a request with a DPoP proof, from a
-	// server which does not bind it. Such a token can be used by whoever has it. It keeps the thumbprint, as the refresh
-	// token may be bound, so a refresh still has a proof. Without DPoP it has no effect.
+	// AllowUnboundTokens accepts a 'Bearer' token in answer to a request with a DPoP proof, from a server which does not
+	// bind it. Such a token can be used by whoever has it. It keeps the thumbprint, as the refresh token may be bound, so a
+	// refresh still has a proof. Without DPoP it has no effect.
 	//
 	// When it is false such an answer is [ErrResponseInvalid], after the code or refresh token was used, so its tokens are lost
 	// and the end user may have to sign in again. So turning it off does this to each stored Bearer login with a
@@ -443,7 +474,10 @@ func withDefaults(config Config) Config {
 		config.MutualTLS = true
 	}
 
+	// ASVS v5.0.0-11.6.1: the 'RS' algorithms are not approved. They are allowed by default as OpenID Connect servers must
+	// support 'RS256' and many have no other, so a caller which must meet this sets PermittedSigningAlgs without them.
 	if len(config.PermittedSigningAlgs) == 0 {
+		// ASVS v5.0.0-9.1.2: only these algorithms are accepted, and 'none' is not one.
 		config.PermittedSigningAlgs = supportedSigningAlgs
 
 		if config.RequireFAPI2 {
@@ -482,6 +516,7 @@ func withDefaults(config Config) Config {
 	}
 
 	if config.Rand == nil {
+		// ASVS v5.0.0-11.5.1: the random values are from a cryptographically secure source.
 		config.Rand = rand.Reader
 	}
 
@@ -538,6 +573,7 @@ func validateSigningAlgs(config Config) error {
 }
 
 func validateURLs(config Config) error {
+	// ASVS v5.0.0-12.2.1: every URL of the server must use TLS.
 	if err := checkURL("issuer", config.Issuer, config.AllowInsecureLoopback); err != nil {
 		return fmt.Errorf("%w: %w", ErrConfigInvalid, err)
 	}

@@ -123,7 +123,7 @@ func TestSignedResponse(t *testing.T) {
 	})
 
 	t.Run("ShouldIgnoreTheOuterParameters", func(t *testing.T) {
-		test, state := newSignedResponseTest(t, ResponseModeQueryJWT, func(c *Config) { c.RequireIssuerParameter = true })
+		test, state := newSignedResponseTest(t, ResponseModeQueryJWT, func(c *Config) { c.AllowMissingIssuerParameter = false })
 
 		values := url.Values{
 			paramResponse: {test.response(t, state, nil)},

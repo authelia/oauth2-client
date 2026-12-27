@@ -177,6 +177,7 @@ func (c *Client) EndSession(ctx context.Context, opts ...EndSessionOption) (*Log
 
 	parameters := maps.Clone(options.parameters)
 	parameters[paramClientID] = c.config.ClientID
+	// ASVS v5.0.0-10.6.2: the server can validate the logout by the hint.
 	parameters[paramIDTokenHint] = options.idTokenHint
 
 	if options.redirectURI != "" {

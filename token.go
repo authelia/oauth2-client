@@ -99,6 +99,7 @@ func (t Token) String() string {
 		expiry = t.Expiry.Format(time.RFC3339)
 	}
 
+	// ASVS v5.0.0-16.2.5: no token is logged.
 	return "Token{type: " + SanitizeServerText(t.TokenType) + ", expiry: " + expiry +
 		", scopes: [" + SanitizeServerText(strings.Join(t.Scopes, " ")) + "]}"
 }
@@ -112,6 +113,8 @@ type tokenBinding struct {
 	thumbprint string
 
 	allowUnbound bool
+
+	allowMissing bool
 }
 
 func (b tokenBinding) check(tokenType string) error {
@@ -211,6 +214,8 @@ func (t *Token) apply(members map[string]any, now time.Time, binding tokenBindin
 
 	if tokenType, ok := texts[paramTokenType]; ok {
 		t.TokenType = tokenType
+	} else if !binding.allowMissing {
+		return "", fmt.Errorf("%w: the token response has no token_type, which needs Config.AllowMissingTokenType", ErrResponseInvalid)
 	}
 
 	if err = binding.check(t.TokenType); err != nil {

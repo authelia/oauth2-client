@@ -105,6 +105,7 @@ func NewHTTPClient(source TokenSource, opts ...HTTPClientOption) *http.Client {
 
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		switch {
+		// ASVS v5.0.0-10.1.1: a redirect cannot take the token to another origin.
 		case !sameOrigin(via[0].URL, req.URL):
 			return refuseRedirect("it is to another origin")
 		case next != nil:
@@ -184,6 +185,7 @@ func (t *tokenTransport) token(req *http.Request) (*Token, *DPoPKey, error) {
 		return nil, nil, fmt.Errorf("%w: the request url must not be opaque", ErrURLInsecure)
 	}
 
+	// ASVS v5.0.0-12.2.1: a token is only sent with TLS.
 	if err := checkURL("request", req.URL.String(), t.allowLoopback); err != nil {
 		return nil, nil, err
 	}

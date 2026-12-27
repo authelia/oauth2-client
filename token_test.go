@@ -42,6 +42,7 @@ func TestParseTokenResponse(t *testing.T) {
 		idToken     string
 		server      *ServerError
 		err         error
+		binding     tokenBinding
 	}{
 		{
 			name:     "ShouldParseEveryMember",
@@ -58,8 +59,11 @@ func TestParseTokenResponse(t *testing.T) {
 		},
 		{name: "ShouldAcceptAnyTwoHundredStatus", status: http.StatusCreated, body: `{"access_token":"at","token_type":"Bearer"}`, expected: bearer(nil)},
 		{name: "ShouldAcceptLowerCaseTokenType", body: `{"access_token":"at","token_type":"bearer"}`, expected: bearer(func(token *Token) { token.TokenType = "bearer" })},
-		{name: "ShouldRecordAbsentTokenTypeAsBearer", body: `{"access_token":"at"}`, expected: bearer(nil)},
-		{name: "ShouldTreatNullMembersAsAbsent", body: `{"access_token":"at","token_type":null,"refresh_token":null,"id_token":null,"expires_in":null,"scope":null,"error":null}`, expected: bearer(nil)},
+		{name: "ShouldRecordAbsentTokenTypeAsBearer", binding: tokenBinding{allowMissing: true}, body: `{"access_token":"at"}`, expected: bearer(nil)},
+		{name: "ShouldRefuseAbsentTokenType", body: `{"access_token":"at"}`, err: ErrResponseInvalid},
+		{name: "ShouldRefuseNullTokenType", body: `{"access_token":"at","token_type":null}`, err: ErrResponseInvalid},
+		{name: "ShouldRefuseEmptyTokenTypeWhenAbsentIsAllowed", binding: tokenBinding{allowMissing: true}, body: `{"access_token":"at","token_type":""}`, err: ErrResponseInvalid},
+		{name: "ShouldTreatNullMembersAsAbsent", binding: tokenBinding{allowMissing: true}, body: `{"access_token":"at","token_type":null,"refresh_token":null,"id_token":null,"expires_in":null,"scope":null,"error":null}`, expected: bearer(nil)},
 		{name: "ShouldParseExpiresInNumber", body: `{"access_token":"at","token_type":"Bearer","expires_in":3600}`, expected: expires(3600)},
 		{name: "ShouldParseExpiresInString", body: `{"access_token":"at","token_type":"Bearer","expires_in":"3600"}`, expected: expires(3600)},
 		{name: "ShouldTreatZeroExpiresInAsUnknown", body: `{"access_token":"at","token_type":"Bearer","expires_in":0}`, expected: bearer(nil)},
@@ -180,7 +184,7 @@ func TestParseTokenResponse(t *testing.T) {
 				contentType = ""
 			}
 
-			token, idToken, err := parseTokenResponse(newTestResponse(status, contentType, tc.body), requested, testNow, tokenBinding{})
+			token, idToken, err := parseTokenResponse(newTestResponse(status, contentType, tc.body), requested, testNow, tc.binding)
 
 			switch {
 			case tc.server != nil:

@@ -221,6 +221,7 @@ func (c *Client) resolveMetadata(discovered Metadata) (*resolvedMetadata, error)
 	metadata.Issuer = c.config.Issuer
 
 	// The configured URLs were checked by NewClient, so one which fails here was discovered.
+	// ASVS v5.0.0-12.2.1: a discovered URL must use TLS too.
 	if err := metadata.checkURLs(c.config.AllowInsecureLoopback); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrDiscoveryFailed, err)
 	}
@@ -276,6 +277,7 @@ func (c *Client) parseMetadata(document []byte) (metadata Metadata, err error) {
 		return metadata, fmt.Errorf("%w: %w: the document is not valid metadata", ErrDiscoveryFailed, ErrResponseInvalid)
 	}
 
+	// ASVS v5.0.0-10.5.3: the issuer of the metadata must be exactly the configured one.
 	if metadata.Issuer != c.config.Issuer {
 		return metadata, fmt.Errorf("%w: %w: the discovery document is for another issuer", ErrDiscoveryFailed, ErrIssuerMismatch)
 	}

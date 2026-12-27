@@ -242,6 +242,8 @@ func Example_oauth2() {
 			AuthorizationEndpoint: "https://github.com/login/oauth/authorize",
 			TokenEndpoint:         "https://github.com/login/oauth/access_token",
 
+			// GitHub says both in the metadata which it publishes.
+			CodeChallengeMethodsSupported:              []string{"S256"},
 			AuthorizationResponseIssParameterSupported: new(true),
 		},
 	})

@@ -516,7 +516,10 @@ func (s *conformanceSuite) newApplication(t *testing.T, module conformanceModule
 
 	a.client, err = rp.NewClient(rp.Config{
 		Issuer: a.issuer, ClientID: clientID, Auth: rp.ClientSecretBasic(s.secret), HTTPClient: newConformanceClient(),
-		Scopes: []string{rp.ScopeOpenID, "profile", "email", "phone", "address"},
+		Scopes:                      []string{rp.ScopeOpenID, "profile", "email", "phone", "address"},
+		AllowUntypedLogoutTokens:    true,
+		AllowUndeclaredPKCE:         true,
+		AllowMissingIssuerParameter: true,
 	})
 	require.NoError(t, err)
 

@@ -100,6 +100,7 @@ func HTTPClientWithCertificate(base *http.Client, certificate tls.Certificate) (
 	transport := original.Clone()
 
 	if transport.TLSClientConfig == nil {
+		// ASVS v5.0.0-12.1.1: TLS 1.2 is the oldest version.
 		transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 	}
 

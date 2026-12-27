@@ -113,6 +113,7 @@ func (r requirements) idTokenOptions(options IDTokenOptions, requested time.Time
 
 	if r.maxAge != nil {
 		// The claim normally has whole seconds, so the second of the request counts as a whole.
+		// ASVS v5.0.0-7.6.1: an authentication which is older than was asked for is refused.
 		options.AuthTimeNotBefore = requested.Truncate(time.Second).Add(-time.Duration(*r.maxAge) * time.Second)
 	}
 
