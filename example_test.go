@@ -315,6 +315,84 @@ func Example_oauth2() {
 	log.Fatal(server.ListenAndServeTLS("cert.pem", "key.pem"))
 }
 
+// A login with Telegram, an OpenID Connect server which has no UserInfo endpoint, so every claim is in the ID Token. The
+// client ID and secret are those which BotFather shows for the bot, where the redirect URI must be registered too. The states
+// are bound to the browser as in Example_login.
+func Example_telegram() {
+	const redirectURI = "https://app.example.com/callback/telegram"
+
+	client, err := oauth2.NewClient(oauth2.Config{
+		Issuer:   "https://oauth.telegram.org",
+		ClientID: "replace-with-the-client-id",
+		Auth:     oauth2.ClientSecretBasic("replace-with-the-client-secret"),
+		Scopes:   []string{oauth2.ScopeOpenID, oauth2.ScopeProfile},
+
+		// The metadata of Telegram does not say that a response has the 'iss' parameter. So no client of another issuer may
+		// use this redirect URI.
+		AllowMissingIssuerParameter: true,
+
+		// Telegram documents the nonce only for its own JavaScript library. If a login fails because the ID Token has none,
+		// and only then, set DisableNonce. PKCE, which Telegram supports, then protects the login.
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	states := &browserStates{}
+	sessions := &appSessions{}
+
+	http.HandleFunc("GET /login/telegram", func(w http.ResponseWriter, r *http.Request) {
+		request, err := client.Authorize(r.Context(), redirectURI)
+		if err != nil {
+			log.Printf("failed to start the login: %v", err)
+			http.Error(w, "login is unavailable", http.StatusBadGateway)
+
+			return
+		}
+
+		states.bind(w, request.State)
+		http.Redirect(w, r, request.URL, http.StatusFound)
+	})
+
+	http.HandleFunc("GET /callback/telegram", func(w http.ResponseWriter, r *http.Request) {
+		response, err := client.ReadCallback(r)
+		if err != nil {
+			log.Printf("the response could not be read: %v", err)
+			http.Error(w, "the response is invalid", http.StatusBadRequest)
+
+			return
+		}
+
+		state, ok := states.take(w, r, response.State())
+		if !ok {
+			http.Error(w, "there is no login in progress", http.StatusBadRequest)
+
+			return
+		}
+
+		result, err := response.Exchange(r.Context(), state)
+		if err != nil {
+			log.Printf("the login failed: %v", err)
+			http.Error(w, "the login failed", http.StatusUnauthorized)
+
+			return
+		}
+
+		// The end user is identified by the issuer and the 'sub' claim. The 'id' claim is another value.
+		claims := result.IDToken.Claims
+		log.Printf("signed in %q of %q as %q", claims.Subject(), result.Issuer, claims.String(oauth2.ClaimPreferredUsername))
+
+		sessions.begin(w, result)
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+	})
+
+	http.HandleFunc("GET /{$}", home(sessions))
+
+	server := &http.Server{Addr: ":8443", ReadHeaderTimeout: 10 * time.Second}
+
+	log.Fatal(server.ListenAndServeTLS("cert.pem", "key.pem"))
+}
+
 // An API client which refreshes its access token, and saves each new result so that a rotated refresh token is not lost.
 func Example_tokenSource() {
 	const path = "result.json"

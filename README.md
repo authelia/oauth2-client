@@ -72,6 +72,7 @@ complete [examples](example_test.go) are:
 | `Example_login`                   | An OpenID Connect login of a web application                               |
 | `Example_initiatedLogin`          | A login which the server or another site starts                            |
 | `Example_oauth2`                  | A login with a server which has no ID Token, such as GitHub                |
+| `Example_telegram`                | A login with Telegram, which has no UserInfo endpoint                      |
 | `Example_tokenSource`             | An API client which refreshes its tokens                                   |
 | `ExampleWithClaims`               | A new authentication of the same end user, and a request for single claims |
 | `ExampleWithHybridFlow`           | A login with the Hybrid Flow                                               |
