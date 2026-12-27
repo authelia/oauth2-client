@@ -116,6 +116,8 @@ func TestFormatVersion(t *testing.T) {
 		{"ShouldCountTheRequiredAuthTimeOfAState", State{AuthTimeRequired: true}.formatVersion(), 17},
 		{"ShouldCountTheRequiredSubjectOfAState", State{RequiredSubject: "a"}.formatVersion(), 33},
 		{"ShouldCountTheDisabledNonceOfAState", State{NonceDisabled: true}.formatVersion(), 129},
+		{"ShouldCountTheRequestedLoginOfAState", State{LoginRequested: true}.formatVersion(), 257},
+		{"ShouldCountTheRequestedLoginOfADeviceAuthorization", DeviceAuthorization{LoginRequested: true}.formatVersion(), 33},
 		{"ShouldCountTheRequiredACROfADeviceAuthorization", DeviceAuthorization{RequiredACR: []string{"a"}}.formatVersion(), 3},
 		{"ShouldCountTheMaxAgeOfADeviceAuthorization", DeviceAuthorization{MaxAge: new(int64(0))}.formatVersion(), 5},
 		{"ShouldCountTheRequiredAuthTimeOfADeviceAuthorization", DeviceAuthorization{AuthTimeRequired: true}.formatVersion(), 9},

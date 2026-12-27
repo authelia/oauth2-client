@@ -25,9 +25,10 @@ import (
 type State struct {
 	// Version is the version of this format, which is that of the content: 1, plus 1 with a DPoPThumbprint, plus 2 with
 	// a ResponseMode which is a signed one, such as [ResponseModeQueryJWT], plus 4 with a RequiredACR, plus 8 with a
-	// MaxAge, plus 16 with AuthTimeRequired, plus 32 with a RequiredSubject, plus 64 with a ResponseType and plus 128 with
-	// NonceDisabled. So it is 2 with only the first, 3 with only the second and 4 with both. A state with another is
-	// refused, so a release which does not know one of them, or a state which has lost or gained one, does not go on.
+	// MaxAge, plus 16 with AuthTimeRequired, plus 32 with a RequiredSubject, plus 64 with a ResponseType, plus 128 with
+	// NonceDisabled and plus 256 with LoginRequested. So it is 2 with only the first, 3 with only the second and 4 with
+	// both. A state with another is refused, so a release which does not know one of them, or a state which has lost or
+	// gained one, does not go on.
 	Version int `json:"version"`
 
 	// Issuer is the issuer identifier of the authorization server which the request was made to.
@@ -81,6 +82,10 @@ type State struct {
 	// an Essential Claim.
 	AuthTimeRequired bool `json:"auth_time_required,omitzero"`
 
+	// LoginRequested reports that the 'prompt' parameter had [PromptLogin] and the scopes include 'openid', so that an
+	// 'auth_time' claim from before the request is refused, unless [Config.AllowIgnoredLoginPrompt] is set.
+	LoginRequested bool `json:"login_requested,omitzero"`
+
 	// RequiredSubject is the 'sub' claim which the ID Token must have, as the 'claims' parameter requested that value or
 	// the 'id_token_hint' has it. It is empty when there is no requirement.
 	RequiredSubject string `json:"required_subject,omitempty"`
@@ -126,7 +131,7 @@ func (s State) GoString() string {
 
 func (s State) formatVersion() int {
 	return formatVersion(s.DPoPThumbprint != "", s.ResponseMode.signed(), len(s.RequiredACR) > 0, s.MaxAge != nil,
-		s.AuthTimeRequired, s.RequiredSubject != "", s.ResponseType != "", s.NonceDisabled)
+		s.AuthTimeRequired, s.RequiredSubject != "", s.ResponseType != "", s.NonceDisabled, s.LoginRequested)
 }
 
 func (s State) hasValues() bool {
@@ -138,7 +143,7 @@ func (s State) flow() flow {
 }
 
 func (s State) requirements() requirements {
-	return requirements{acr: s.RequiredACR, maxAge: s.MaxAge, authTime: s.AuthTimeRequired, subject: s.RequiredSubject}
+	return requirements{acr: s.RequiredACR, maxAge: s.MaxAge, authTime: s.AuthTimeRequired, subject: s.RequiredSubject, login: s.LoginRequested}
 }
 
 func (c *Client) newState(redirectURI string, options *authorizeOptions, issuerRequired bool, key *DPoPKey) (state State, err error) {
@@ -157,6 +162,7 @@ func (c *Client) newState(redirectURI string, options *authorizeOptions, issuerR
 		RequiredACR:      options.required.acr,
 		MaxAge:           options.required.maxAge,
 		AuthTimeRequired: options.required.authTime,
+		LoginRequested:   options.required.login,
 		RequiredSubject:  options.required.subject,
 		RequestedClaims:  options.requested,
 		CreatedAt:        now,

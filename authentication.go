@@ -100,10 +100,12 @@ type requirements struct {
 	maxAge   *int64
 	authTime bool
 	subject  string
+
+	login bool
 }
 
 func (r requirements) any() bool {
-	return len(r.acr) > 0 || r.maxAge != nil || r.authTime || r.subject != ""
+	return len(r.acr) > 0 || r.maxAge != nil || r.authTime || r.subject != "" || r.login
 }
 
 func (r requirements) valid() bool {
@@ -117,6 +119,10 @@ func (r requirements) idTokenOptions(options IDTokenOptions, requested time.Time
 		// The claim normally has whole seconds, so the second of the request counts as a whole.
 		// ASVS v5.0.0-7.6.1: an authentication which is older than was asked for is refused.
 		options.AuthTimeNotBefore = requested.Truncate(time.Second).Add(-time.Duration(*r.maxAge) * time.Second)
+	}
+
+	if r.login {
+		options.loginRequested = requested.Truncate(time.Second)
 	}
 
 	return options
@@ -139,6 +145,9 @@ func (a *authentication) settle(issuer string, openID bool) error {
 			return fmt.Errorf("%w: WithMaxAge requires the openid scope, use WithParameter to send %s without a check", ErrOptionInvalid, paramMaxAge)
 		}
 	}
+
+	// Without the 'openid' scope there is no ID Token to check, and the parameter is only sent.
+	a.required.login = openID && slices.Contains(strings.Fields(a.parameters[paramPrompt]), string(PromptLogin))
 
 	// The server must not treat this as an OpenID Connect request, so the end user would sign up and not be signed in.
 	if !openID && slices.Contains(strings.Fields(a.parameters[paramPrompt]), string(PromptCreate)) {

@@ -199,6 +199,7 @@ func (p parameterOption) applyEndSession(o *endSessionOptions) error {
 // [Client.Authorize] and [Client.DeviceAuthorize] check some of them in the ID Token, which no other operation does:
 //
 //   - 'max_age' as that of [WithMaxAge]. Without the 'openid' scope there is no ID Token, and it is only sent.
+//   - 'prompt' when it has 'login', as [PromptLogin] says, and also only with the 'openid' scope.
 //   - 'id_token_hint' as that of [WithIDTokenHint].
 //   - 'claims', which must be a JSON object, as OpenID Connect Core 1.0 Section 5.5 defines, as [WithClaims] says, which is
 //     preferable as it needs no JSON. It is refused when it requests an 'acr' and [WithRequiredACR] is given, or values of

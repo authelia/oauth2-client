@@ -96,6 +96,8 @@ type IDTokenOptions struct {
 	// RequiredSubject is what the 'sub' claim must equal. It is not checked when empty.
 	RequiredSubject string
 
+	loginRequested time.Time
+
 	answer *authorizationAnswer
 
 	noNonce bool
@@ -490,6 +492,9 @@ func (c *Client) checkAuthTime(claims Claims, opts IDTokenOptions, now time.Time
 	switch {
 	case bounded && authenticated.Before(opts.AuthTimeNotBefore.Add(-c.config.Leeway)):
 		return &unmetError{err: claimError(ClaimAuthTime, "is too long ago"), reason: ErrAuthenticationTooOld}
+	// ASVS v5.0.0-7.6.1: a server which was asked to authenticate the end user again, and shows that it did not, is refused.
+	case !opts.loginRequested.IsZero() && !c.config.AllowIgnoredLoginPrompt && authenticated.Before(opts.loginRequested.Add(-c.config.Leeway)):
+		return &unmetError{err: claimError(ClaimAuthTime, "is before the login which was requested"), reason: ErrAuthenticationTooOld}
 	case (bounded || !c.config.AllowInvalidAuthTime) && authenticated.After(now.Add(c.config.Leeway)):
 		return claimError(ClaimAuthTime, "is in the future")
 	}

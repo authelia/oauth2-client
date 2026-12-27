@@ -27,6 +27,7 @@ func TestStateShouldRefuseALostRequirement(t *testing.T) {
 	}{
 		{"ShouldRefuseALostRequiredACR", WithRequiredACR("gold"), func(s *State) { s.RequiredACR = nil }},
 		{"ShouldRefuseALostMaxAge", WithMaxAge(time.Minute), func(s *State) { s.MaxAge = nil }},
+		{"ShouldRefuseALostLoginRequest", WithPrompt(PromptLogin), func(s *State) { s.LoginRequested = false }},
 		{"ShouldRefuseAGainedRequiredACR", WithMaxAge(time.Minute), func(s *State) { s.RequiredACR = []string{"gold"} }},
 	}
 
@@ -121,6 +122,91 @@ func TestClaimsParameterShouldBeEnforced(t *testing.T) {
 			})
 		}
 	})
+}
+
+func TestLoginPromptShouldBeRecorded(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     []AuthorizeOption
+		expected bool
+	}{
+		{name: "ShouldRecordLogin", have: []AuthorizeOption{WithPrompt(PromptLogin)}, expected: true},
+		{name: "ShouldRecordLoginWithAnother", have: []AuthorizeOption{WithPrompt(PromptConsent, PromptLogin)}, expected: true},
+		{name: "ShouldRecordTheParameter", have: []AuthorizeOption{WithParameter(paramPrompt, "vendor login")}, expected: true},
+		{name: "ShouldNotRecordAnotherPrompt", have: []AuthorizeOption{WithPrompt(PromptConsent, PromptSelectAccount)}},
+		{name: "ShouldNotRecordAPartOfAValue", have: []AuthorizeOption{WithParameter(paramPrompt, "vendor_login")}},
+		{name: "ShouldNotRecordNoPrompt"},
+		{name: "ShouldNotRecordItWithoutOpenID", have: []AuthorizeOption{WithPrompt(PromptLogin), WithScopes("profile")}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			request, _ := newAuthorizeTest(t, nil, nil).authorize(t, tc.have...)
+
+			assert.Equal(t, tc.expected, request.State.LoginRequested)
+		})
+	}
+}
+
+func TestLoginPromptShouldBeChecked(t *testing.T) {
+	now := testNow.Unix()
+	ignored := func(c *Config) { c.AllowIgnoredLoginPrompt = true }
+	invalid := func(c *Config) { c.AllowInvalidAuthTime = true }
+
+	testCases := []struct {
+		name      string
+		configure func(*Config)
+		opts      []AuthorizeOption
+		have      any
+		expected  *int64
+		err       error
+	}{
+		{name: "ShouldAcceptANewLogin", opts: []AuthorizeOption{WithPrompt(PromptLogin)}, have: now, expected: new(now)},
+		{name: "ShouldAcceptTheLeeway", opts: []AuthorizeOption{WithPrompt(PromptLogin)}, have: now - 60, expected: new(now - 60)},
+		{name: "ShouldRefuseAnOldLogin", opts: []AuthorizeOption{WithPrompt(PromptLogin)}, have: now - 61, err: ErrAuthenticationTooOld},
+		{name: "ShouldRefuseAnOldLoginOfTheParameter", opts: []AuthorizeOption{WithParameter(paramPrompt, "login")}, have: now - 61, err: ErrAuthenticationTooOld},
+		{name: "ShouldRefuseAnOldLoginWithinTheMaxAge", opts: []AuthorizeOption{WithPrompt(PromptLogin), WithMaxAge(time.Hour)}, have: now - 61, err: ErrAuthenticationTooOld},
+		{name: "ShouldRefuseAnOldLoginOfTheImplicitFlow", opts: []AuthorizeOption{WithPrompt(PromptLogin), WithImplicitFlow(ImplicitIDToken)}, have: now - 61, err: ErrAuthenticationTooOld},
+		{name: "ShouldAcceptAnUnknownTime", opts: []AuthorizeOption{WithPrompt(PromptLogin)}},
+		{name: "ShouldAcceptAnOldLoginWithAnotherPrompt", opts: []AuthorizeOption{WithPrompt(PromptSelectAccount)}, have: now - 3600, expected: new(now - 3600)},
+		{name: "ShouldAcceptAnOldLoginWithoutAPrompt", have: now - 3600, expected: new(now - 3600)},
+		{name: "ShouldAllowAnIgnoredPrompt", configure: ignored, opts: []AuthorizeOption{WithPrompt(PromptLogin)}, have: now - 3600, expected: new(now - 3600)},
+		{name: "ShouldNotAllowAnIgnoredMaxAge", configure: ignored, opts: []AuthorizeOption{WithPrompt(PromptLogin), WithMaxAge(0)}, have: now - 61, err: ErrAuthenticationTooOld},
+		{name: "ShouldNotAllowAnInvalidTimeWithAnIgnoredPrompt", configure: ignored, opts: []AuthorizeOption{WithPrompt(PromptLogin)}, have: "yesterday", err: ErrClaimInvalid},
+		{name: "ShouldNotAllowAnIgnoredPromptWithAnInvalidTime", configure: invalid, opts: []AuthorizeOption{WithPrompt(PromptLogin)}, have: now - 61, err: ErrAuthenticationTooOld},
+		{name: "ShouldNotHaveATimeWhichCannotBeRead", configure: invalid, opts: []AuthorizeOption{WithPrompt(PromptLogin)}, have: "yesterday"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			test := newCallbackTest(t, tc.configure)
+			state := reload(t, test.authorize(t, tc.opts...))
+			changes := map[string]any{ClaimAuthTime: tc.have}
+			mode, parameters := ResponseModeQuery, callbackValues(state)
+
+			if state.ResponseType != "" {
+				changes[claimAccessTokenHash] = nil
+				mode = state.ResponseMode
+				parameters = url.Values{paramState: {state.State}, paramIDToken: {signIDToken(t, test.keys.rsa, algRS256, test.claims(state, changes))}}
+			} else {
+				test.respond(http.StatusOK, test.tokens(t, state, changes))
+			}
+
+			result, err := test.client.Callback(t.Context(), state, mode, parameters)
+
+			if tc.err != nil {
+				require.ErrorIs(t, err, tc.err)
+				require.ErrorIs(t, err, ErrClaimInvalid)
+				assert.Equal(t, tc.err == ErrAuthenticationTooOld, errors.Is(err, ErrAuthenticationUnmet))
+				assert.Nil(t, result)
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, result.AuthTime)
+		})
+	}
 }
 
 func TestMaxAgeParameterWithoutOpenID(t *testing.T) {
@@ -390,6 +476,14 @@ func TestDeviceAuthorizeRequirements(t *testing.T) {
 		assert.Empty(t, device.RequiredACR)
 	})
 
+	t.Run("ShouldRecordTheLoginPrompt", func(t *testing.T) {
+		device, err := newDeviceAuthorizeTest(t, openID, respond).client.DeviceAuthorize(t.Context(), WithParameter(paramPrompt, "login"))
+		require.NoError(t, err)
+
+		assert.True(t, device.LoginRequested)
+		assert.Equal(t, 33, device.Version)
+	})
+
 	t.Run("ShouldOnlySendTheMaxAgeParameterWithoutOpenID", func(t *testing.T) {
 		test := newDeviceAuthorizeTest(t, nil, respond)
 
@@ -466,6 +560,22 @@ func TestDeviceWaitShouldCheckTheRequirements(t *testing.T) {
 			})
 		})
 	}
+
+	t.Run("ShouldRefuseAnIgnoredLoginPrompt", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			test := newDeviceTest(t, configure, replyJSON(http.StatusOK, map[string]any{
+				paramAccessToken: testAccessToken, paramTokenType: tokenTypeBearer,
+				paramIDToken: signIDToken(t, keys.rsa, algRS256, testClaims(map[string]any{claimIssuer: "https://issuer.example", claimNonce: nil, ClaimAuthTime: 1})),
+			}))
+
+			device := test.device()
+			device.Scopes, device.LoginRequested = []string{ScopeOpenID}, true
+			device.Version = device.formatVersion()
+
+			_, err := test.client.DeviceWait(t.Context(), device)
+			require.ErrorIs(t, err, ErrAuthenticationTooOld)
+		})
+	})
 
 	t.Run("ShouldRefuseAnUnmetRequirement", func(t *testing.T) {
 		testCases := []struct {

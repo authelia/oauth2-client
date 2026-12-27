@@ -99,9 +99,10 @@
 //   - 'acr' is the class of the authentication, a name for the rules which it satisfied. What the names mean is agreed
 //     with the server. This is what an application should depend on. [WithRequiredACR] requires one of several, and
 //     [WithACRValues] only states a preference, which nothing checks.
-//   - 'auth_time' is when it was. [WithMaxAge] requires it to be recent. When it is absent
-//     Result.AuthTime is nil, and the time is unknown and not recent: an application which passes the time on, or compares
-//     it with a limit of its own, uses [WithMaxAge] to require it, or decides what to do without it.
+//   - 'auth_time' is when it was. [WithMaxAge] requires it to be recent. With [PromptLogin] it must not be from before the
+//     request, but may be absent. When it is absent Result.AuthTime is nil, and the time is unknown and not recent: an
+//     application which passes the time on, or compares it with a limit of its own, uses [WithMaxAge] to require it, or
+//     decides what to do without it.
 //   - 'amr' is the methods which were used, such as 'pwd' and 'otp' of RFC 8176. OpenID Connect has no parameter of its own
 //     to ask for them, and RFC 8176 Section 3 warns that depending on them is brittle, as suitable methods change over time.
 //     The library has no option which requires one. An application with a policy of its own reads Result.AMR,
@@ -682,6 +683,7 @@
 //   - DisableNonce, when the server does not support the 'nonce' parameter. PKCE must then be supported.
 //   - AllowMissingIssuerParameter, when the authorization response has no 'iss' parameter.
 //   - AllowUntypedLogoutTokens, when a Logout Token does not have the type 'logout+jwt'.
+//   - AllowIgnoredLoginPrompt, when the server sends an 'auth_time' from before a login which [PromptLogin] asked for.
 //   - AllowInvalidAuthTime, when the 'auth_time' of an ID Token is not a number or is in the future.
 //   - AllowIncompleteUserInfo, when a signed UserInfo response has no 'iss' or 'aud' claim.
 //   - AllowMissingTokenType, when a token response has no 'token_type'.

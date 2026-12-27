@@ -103,7 +103,8 @@ var (
 	ErrACRUnmet = errors.New("the authentication context class is not one of those required")
 
 	// ErrAuthenticationTooOld is the [ErrAuthenticationUnmet] of an ID Token whose 'auth_time' claim is before the earliest
-	// which is accepted. A token without the claim is only [ErrClaimInvalid], as the server had to include it.
+	// which is accepted, by [WithMaxAge] or because [PromptLogin] asked for a new login. A token without a claim which
+	// is required is only [ErrClaimInvalid], as the server had to include it.
 	ErrAuthenticationTooOld = errors.New("the authentication is too old")
 
 	// ErrAuthenticationChanged is returned when a refresh returns an ID Token which is not of the original authentication:

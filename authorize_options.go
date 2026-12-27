@@ -173,7 +173,10 @@ const (
 	// be given with another.
 	PromptNone Prompt = "none"
 
-	// PromptLogin asks the server to authenticate the end user again. [WithMaxAge] of 0 also checks that it did.
+	// PromptLogin asks the server to authenticate the end user again. With the 'openid' scope, an ID Token whose 'auth_time'
+	// claim is from before the request is [ErrAuthenticationTooOld], unless [Config.AllowIgnoredLoginPrompt] is set. A server
+	// need not send the claim, and without it nothing shows whether the server did as it was asked: Result.AuthTime is then
+	// nil. [WithMaxAge] of 0 asks for the same and also requires the claim.
 	PromptLogin Prompt = "login"
 
 	// PromptConsent asks the server for the consent of the end user.

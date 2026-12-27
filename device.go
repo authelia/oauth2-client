@@ -28,9 +28,9 @@ import (
 // JSON handler.
 type DeviceAuthorization struct {
 	// Version is the version of this format, which is that of the content: 1, plus 1 with a DPoPThumbprint, plus 2 with a
-	// RequiredACR, plus 4 with a MaxAge, plus 8 with AuthTimeRequired and plus 16 with a RequiredSubject. An authorization
-	// with another is refused, so a release which does not know one of them, or an authorization which has lost it, does not
-	// go on without it.
+	// RequiredACR, plus 4 with a MaxAge, plus 8 with AuthTimeRequired, plus 16 with a RequiredSubject and plus 32 with
+	// LoginRequested. An authorization with another is refused, so a release which does not know one of them, or an
+	// authorization which has lost it, does not go on without it.
 	Version int `json:"version"`
 
 	// Issuer is the issuer identifier of the authorization server which the request was made to.
@@ -75,6 +75,9 @@ type DeviceAuthorization struct {
 	// AuthTimeRequired reports that the ID Token must have the 'auth_time' claim, as State.AuthTimeRequired does.
 	AuthTimeRequired bool `json:"auth_time_required,omitzero"`
 
+	// LoginRequested reports that the 'prompt' parameter asked for a new login, as State.LoginRequested does.
+	LoginRequested bool `json:"login_requested,omitzero"`
+
 	// RequiredSubject is the 'sub' claim which the ID Token must have, as State.RequiredSubject is.
 	RequiredSubject string `json:"required_subject,omitempty"`
 
@@ -116,11 +119,12 @@ func (d DeviceAuthorization) GoString() string {
 }
 
 func (d DeviceAuthorization) formatVersion() int {
-	return formatVersion(d.DPoPThumbprint != "", len(d.RequiredACR) > 0, d.MaxAge != nil, d.AuthTimeRequired, d.RequiredSubject != "")
+	return formatVersion(d.DPoPThumbprint != "", len(d.RequiredACR) > 0, d.MaxAge != nil, d.AuthTimeRequired, d.RequiredSubject != "",
+		d.LoginRequested)
 }
 
 func (d DeviceAuthorization) requirements() requirements {
-	return requirements{acr: d.RequiredACR, maxAge: d.MaxAge, authTime: d.AuthTimeRequired, subject: d.RequiredSubject}
+	return requirements{acr: d.RequiredACR, maxAge: d.MaxAge, authTime: d.AuthTimeRequired, subject: d.RequiredSubject, login: d.LoginRequested}
 }
 
 // DeviceAuthorizeOption changes one device authorization of [Client.DeviceAuthorize]. Every [GrantOption] and
@@ -202,6 +206,7 @@ func (c *Client) DeviceAuthorize(ctx context.Context, opts ...DeviceAuthorizeOpt
 		RequiredACR:      options.authentication.required.acr,
 		MaxAge:           options.authentication.required.maxAge,
 		AuthTimeRequired: options.authentication.required.authTime,
+		LoginRequested:   options.authentication.required.login,
 		RequiredSubject:  options.authentication.required.subject,
 		CreatedAt:        c.config.Clock().UTC(),
 		DPoPThumbprint:   key.Thumbprint(),

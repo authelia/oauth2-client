@@ -274,6 +274,12 @@ type Config struct {
 	// [Client.BackChannelLogout] are made regardless.
 	AllowUntypedLogoutTokens bool
 
+	// AllowIgnoredLoginPrompt accepts an ID Token whose 'auth_time' claim is from before a request with [PromptLogin], for a
+	// server which does not authenticate the end user again when it is asked to, or which does and still sends the time of
+	// the first login. When it is false that is [ErrAuthenticationTooOld]. With it the login may be that of an old session,
+	// and Result.AuthTime is the only sign of that. A [WithMaxAge] is checked regardless.
+	AllowIgnoredLoginPrompt bool
+
 	// AllowInvalidAuthTime accepts an ID Token whose 'auth_time' claim is not a number or is in the future, for a server
 	// which sends such a value. When it is false that is [ErrClaimInvalid]. With it Result.AuthTime is nil for a value
 	// which is not a number, and may be in the future, so a caller which uses it must check that. A claim which is
