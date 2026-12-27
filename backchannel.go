@@ -97,6 +97,16 @@ func LogoutTokenFromRequest(r *http.Request) (string, error) {
 		return "", fmt.Errorf("%w: the logout request cannot be parsed", ErrLogoutTokenInvalid)
 	}
 
+	return LogoutTokenFromValues(parameters)
+}
+
+// LogoutTokenFromValues is [LogoutTokenFromRequest] for an application whose requests are not a [http.Request], such as one
+// which uses fasthttp. The parameters are those of the body, never those of the query, with every repetition.
+//
+// The caller makes the other checks itself: the method, which must be POST, the content type, which must be
+// 'application/x-www-form-urlencoded', and a limit on the size. [url.ParseQuery] of a copy of the raw body refuses what is
+// malformed, which the parser of another server may accept.
+func LogoutTokenFromValues(parameters url.Values) (string, error) {
 	tokens := parameters[paramLogoutToken]
 	if len(tokens) != 1 || tokens[0] == "" {
 		return "", fmt.Errorf("%w: the logout request must have one %s parameter", ErrLogoutTokenInvalid, paramLogoutToken)
@@ -111,7 +121,8 @@ type BackChannelLogoutOption func(*backChannelLogoutOptions) error
 type backChannelLogoutOptions struct{}
 
 // BackChannelLogout validates a Logout Token, OpenID Connect Back-Channel Logout 1.0 Section 2.6, and calls end, which
-// ends the sessions that it is about. [LogoutTokenFromRequest] returns the token of a request.
+// ends the sessions that it is about. [LogoutTokenFromRequest] and [LogoutTokenFromValues] return the token of a
+// request.
 //
 // The end function ends the sessions which the application has stored with the issuer, subject and 'sid' of the ID
 // Token of their login:

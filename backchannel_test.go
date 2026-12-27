@@ -120,6 +120,41 @@ func TestLogoutTokenFromRequest(t *testing.T) {
 	})
 }
 
+func TestLogoutTokenFromValues(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     url.Values
+		expected string
+		err      error
+	}{
+		// OpenID Connect Back-Channel Logout 1.0 Section 2.5, whose example is abbreviated.
+		{name: "ShouldReadTheExample", have: url.Values{"logout_token": {"eyJhbGci ... .eyJpc3Mi ... .T3BlbklE ..."}}, expected: "eyJhbGci ... .eyJpc3Mi ... .T3BlbklE ..."},
+		{name: "ShouldReadTheToken", have: url.Values{"logout_token": {"a.b.c"}}, expected: "a.b.c"},
+		{name: "ShouldIgnoreOtherParameters", have: url.Values{"logout_token": {"a.b.c"}, "other": {"1", "2"}}, expected: "a.b.c"},
+		{name: "ShouldRefuseNoValues", err: ErrLogoutTokenInvalid},
+		{name: "ShouldRefuseNoToken", have: url.Values{"other": {"secret-token"}}, err: ErrLogoutTokenInvalid},
+		{name: "ShouldRefuseAnEmptyToken", have: url.Values{"logout_token": {""}}, err: ErrLogoutTokenInvalid},
+		{name: "ShouldRefuseTwoTokens", have: url.Values{"logout_token": {"secret-token", "secret-token"}}, err: ErrLogoutTokenInvalid},
+		{name: "ShouldRefuseAnEmptySecondToken", have: url.Values{"logout_token": {"secret-token", ""}}, err: ErrLogoutTokenInvalid},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			actual, err := LogoutTokenFromValues(tc.have)
+			assert.Equal(t, tc.expected, actual)
+
+			if tc.err != nil {
+				require.ErrorIs(t, err, tc.err)
+				assert.NotContains(t, err.Error(), "secret")
+
+				return
+			}
+
+			require.NoError(t, err)
+		})
+	}
+}
+
 func TestBackChannelLogout(t *testing.T) {
 	keys := newTestKeys(t)
 	now := testNow.Unix()

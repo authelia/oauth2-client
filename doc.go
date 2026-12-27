@@ -225,9 +225,8 @@
 //     of them. A process which ends only its own sessions, and is given each token itself, keeps a store of its own:
 //     with a shared one, the first process records the token and the others leave their sessions open.
 //
-// A framework which has already read the body cannot use LogoutTokenFromRequest. It passes its 'logout_token' parameter
-// to BackChannelLogout, and checks the request itself: the method, the content type, one parameter which is not empty,
-// and a limit on the size.
+// A framework which has already read the body, or which is not net/http, uses [LogoutTokenFromValues]. It checks the method,
+// the content type and the size itself, and must not pass the parameters of the query.
 //
 // Anyone can send a token. One with a wrong signature or an unknown key asks for fresh keys, at most once in 10 seconds
 // with the key source of the library; a Config.Keys of the caller must limit this itself. While there is no cached
