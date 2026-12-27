@@ -6,6 +6,7 @@ package integration_test
 
 import (
 	"maps"
+	"net/http"
 	"net/url"
 	"strings"
 	"testing"
@@ -80,6 +81,62 @@ func TestImplicitAndHybridFlows(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestFragmentFlows(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     string
+		opt      rp.AuthorizeOption
+		expected string
+	}{
+		{name: "ShouldSignInWithAnIDToken", have: string(rp.ImplicitIDToken), opt: rp.WithImplicitFlow(rp.ImplicitIDToken)},
+		{name: "ShouldSignInWithAnIDTokenAndAToken", have: string(rp.ImplicitIDTokenToken), opt: rp.WithImplicitFlow(rp.ImplicitIDTokenToken)},
+		{name: "ShouldSignInWithACodeAndAnIDToken", have: string(rp.HybridCodeIDToken), opt: rp.WithHybridFlow(rp.HybridCodeIDToken)},
+		{name: "ShouldSignInWithACodeAndAToken", have: string(rp.HybridCodeToken), opt: rp.WithHybridFlow(rp.HybridCodeToken)},
+		{name: "ShouldSignInWithAll", have: string(rp.HybridCodeIDTokenToken), opt: rp.WithHybridFlow(rp.HybridCodeIDTokenToken)},
+		{name: "ShouldReportAnError", have: string(rp.ImplicitIDToken), opt: rp.WithHybridFlow(rp.HybridCodeIDToken), expected: "unsupported_response_type"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			p, client := newFlowProvider(t, tc.have)
+
+			request, err := client.Authorize(t.Context(), redirectURI, tc.opt, rp.WithResponseMode(rp.ResponseModeFragment))
+			require.NoError(t, err)
+
+			agent := browser{Client: &http.Client{
+				Transport:     p.server.Client().Transport,
+				CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+			}}
+
+			response, _ := agent.send(t, http.MethodGet, request.URL, nil)
+
+			location, fragment, ok := strings.Cut(response.Header.Get("Location"), "#")
+			require.True(t, ok, "%s", location)
+			assert.Equal(t, redirectURI, location)
+
+			mode, parameters, err := rp.CallbackFragment(fragment)
+			require.NoError(t, err)
+
+			answer, err := client.ReadCallbackValues(t.Context(), mode, parameters)
+			require.NoError(t, err)
+
+			result, err := answer.Exchange(t.Context(), request.State)
+
+			if tc.expected != "" {
+				var serverError *rp.ServerError
+
+				require.ErrorAs(t, err, &serverError)
+				assert.Equal(t, tc.expected, serverError.Code)
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, subject, result.IDToken.Claims.Subject())
+		})
 	}
 }
 

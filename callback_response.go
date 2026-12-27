@@ -40,10 +40,10 @@ func (c *Client) ReadCallback(r *http.Request) (*AuthorizationResponse, error) {
 
 // ReadCallbackValues reads the parameters of an authorization response, for an application whose requests are not a
 // [http.Request], such as one which uses fasthttp. The mode is the way they were delivered: [ResponseModeQuery] with
-// the parameters of the query of a GET, or [ResponseModeFormPost] with those of the body of a POST, else
-// [ErrResponseModeMismatch]. The two must not be merged, and the values must have every repetition of a parameter.
+// the parameters of the query of a GET, [ResponseModeFormPost] with those of the body of a POST, or [ResponseModeFragment]
+// with those of [CallbackFragment], else [ErrResponseModeMismatch]. They must not be merged, and the values must have every repetition of a parameter.
 //
-// The caller makes the checks of [CallbackParameters] itself: the method, the content type of a POST, which must be
+// For a query or form the caller makes the checks of [CallbackParameters] itself: the method, the content type of a POST, which must be
 // 'application/x-www-form-urlencoded', and a limit on the size. [url.ParseQuery] of a copy of the raw query or body
 // refuses what is malformed, which the parser of another server may accept.
 //
@@ -59,7 +59,7 @@ func (c *Client) ReadCallback(r *http.Request) (*AuthorizationResponse, error) {
 // The client must be known before the response is read. When clients share a redirect URI, find the State by what is
 // bound to the browser alone, and use Callback.
 func (c *Client) ReadCallbackValues(ctx context.Context, mode ResponseMode, parameters url.Values) (*AuthorizationResponse, error) {
-	if mode != ResponseModeQuery && mode != ResponseModeFormPost {
+	if mode != ResponseModeQuery && mode != ResponseModeFormPost && mode != ResponseModeFragment {
 		return nil, ErrResponseModeMismatch
 	}
 

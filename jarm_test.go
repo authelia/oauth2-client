@@ -88,19 +88,17 @@ func TestSignedResponse(t *testing.T) {
 		assert.Empty(t, test.tokenForms())
 	})
 
-	t.Run("ShouldNotAcceptFragmentModes", func(t *testing.T) {
+	t.Run("ShouldNotAcceptTheSignedFragmentMode", func(t *testing.T) {
 		test := newCallbackTest(t, nil)
 
-		for _, mode := range []ResponseMode{"fragment", "fragment.jwt"} {
-			_, err := test.client.Authorize(t.Context(), testRedirectURI, WithResponseMode(mode))
-			assert.ErrorIs(t, err, ErrOptionInvalid)
+		_, err := test.client.Authorize(t.Context(), testRedirectURI, WithResponseMode("fragment.jwt"))
+		require.ErrorIs(t, err, ErrOptionInvalid)
 
-			config := test.provider.config()
-			config.ResponseMode = mode
+		config := test.provider.config()
+		config.ResponseMode = "fragment.jwt"
 
-			_, err = NewClient(config)
-			assert.ErrorIs(t, err, ErrConfigInvalid)
-		}
+		_, err = NewClient(config)
+		require.ErrorIs(t, err, ErrConfigInvalid)
 	})
 
 	t.Run("ShouldAccept", func(t *testing.T) {

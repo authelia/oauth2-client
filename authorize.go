@@ -169,7 +169,7 @@ func checkAuthorize(resolved *resolvedMetadata, options *authorizeOptions, pushe
 		return fmt.Errorf("%w: there is no token endpoint", ErrEndpointMissing)
 	case pushed && resolved.endpoint(EndpointPAR) == "":
 		return fmt.Errorf("%w: there is no pushed authorization request endpoint", ErrEndpointMissing)
-	case options.responseMode != ResponseModeQuery && !advertises(metadata.ResponseModesSupported, string(options.responseMode)):
+	case options.responseMode != flows[options.responseType].defaultMode() && !advertises(metadata.ResponseModesSupported, string(options.responseMode)):
 		return notAdvertised("response mode", metadata.ResponseModesSupported, string(options.responseMode))
 	}
 
@@ -256,8 +256,9 @@ func authorizationParameters(state State, options *authorizeOptions) url.Values 
 
 	given[paramAuthorizationDetails] = authorizationDetailsParameter(options.details)
 
-	// Every server uses the query response mode for the code flow without being asked.
-	if state.ResponseMode != ResponseModeQuery {
+	// Every server uses the default without being asked, and it is not recommended to ask for it (OAuth 2.0 Multiple Response
+	// Type Encoding Practices Section 2.1).
+	if state.ResponseMode != state.flow().defaultMode() {
 		given[paramResponseMode] = string(state.ResponseMode)
 	}
 

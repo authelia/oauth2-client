@@ -433,6 +433,55 @@ func ExampleWithHybridFlow() {
 	_ = begin
 }
 
+// The endpoint to which the page at the redirect URI posts the fragment of its URL, 'location.hash', when the login was started
+// with ResponseModeFragment. "Responses in the fragment" in the documentation of the package has the script of the page. The
+// rest is as in the login example.
+func ExampleCallbackFragment() {
+	finish := func(w http.ResponseWriter, r *http.Request, client *oauth2.Client, states *browserStates, sessions *appSessions) {
+		fragment, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+		if err != nil {
+			http.Error(w, "the response could not be read", http.StatusBadRequest)
+
+			return
+		}
+
+		mode, parameters, err := oauth2.CallbackFragment(string(fragment))
+		if err != nil {
+			http.Error(w, "the response is invalid", http.StatusBadRequest)
+
+			return
+		}
+
+		response, err := client.ReadCallbackValues(r.Context(), mode, parameters)
+		if err != nil {
+			http.Error(w, "the response is invalid", http.StatusBadRequest)
+
+			return
+		}
+
+		state, ok := states.take(w, r, response.State())
+		if !ok {
+			http.Error(w, "there is no login in progress", http.StatusBadRequest)
+
+			return
+		}
+
+		result, err := response.Exchange(r.Context(), state)
+		if err != nil {
+			log.Printf("the login failed: %v", err)
+			http.Error(w, "the login failed", http.StatusUnauthorized)
+
+			return
+		}
+
+		// The page goes on to the application when it sees this status.
+		sessions.begin(w, result)
+		w.WriteHeader(http.StatusNoContent)
+	}
+
+	_ = finish
+}
+
 // The details of one payment, RFC 9396. They are pushed to the server, so that the end user cannot change the amount in the
 // URL, and compared with what was granted, as the end user may have granted less. The rest is as in the login example.
 func ExampleWithAuthorizationDetails() {

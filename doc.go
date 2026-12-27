@@ -330,6 +330,31 @@
 // A signed response, see Config.IntrospectionSigningAlg, does not name the token which was asked about, so a replay of one
 // which is no older than the leeway cannot be detected. Responses are not cached.
 //
+// # Responses in the fragment
+//
+// With [WithImplicitFlow] and [WithHybridFlow] the library asks for a form post. A server which has none, or an application
+// which cannot use the 'SameSite=None' cookie which that needs, can use [ResponseModeFragment], the default of servers for
+// these flows. The browser then has the response in the URL and does not send it, so the page at the redirect URI must:
+//
+//   - take the fragment as it is, and remove it from the address and history before anything else. Take 'location.hash' of the
+//     browser: a router, such as TanStack Router, may decode part of its own, and a value could then be read wrongly;
+//   - post it to an endpoint of the application, on the same origin so that the cookie which finds the [State] is sent;
+//   - load nothing from elsewhere until then, as every script in the page can read the fragment.
+//
+// This is all of it:
+//
+//	const fragment = location.hash;
+//	history.replaceState(null, "", location.pathname + location.search);
+//	const response = await fetch("/api/callback", { method: "POST", body: fragment });
+//
+// The endpoint reads the body, with a limit, and gives it to [CallbackFragment], and the result of that to
+// [Client.ReadCallbackValues]. The rest is as for any other response, errors included. The page must not take the
+// parameters apart itself, as the checks need every one of them as it was sent. An application without a page of its own there
+// cannot use this. A response in the fragment is never a signed one.
+//
+// The endpoint does not see at which redirect URI the response arrived. When there is one for each issuer, the page posts to
+// an endpoint for that issuer, or sends its own path too, and the application compares it as "More than one issuer" says.
+//
 // # The state of a flow
 //
 // The caller stores the [State] of [Client.Authorize] until the response arrives. It must:

@@ -48,13 +48,22 @@ func (f flow) codeOnly() bool {
 	return !f.idToken && !f.token
 }
 
+func (f flow) defaultMode() ResponseMode {
+	if f.codeOnly() {
+		return ResponseModeQuery
+	}
+
+	return ResponseModeFragment
+}
+
 // WithImplicitFlow uses the Implicit Flow of OpenID Connect Core 1.0 Section 3.2 instead of the Authorization Code Flow:
 // the authorization response has the ID Token, and with [ImplicitIDTokenToken] an access token, and the token endpoint is
 // not used. Only the constants of this package are accepted. The last of this and [WithHybridFlow] wins.
 //
 // The scopes must include 'openid'. The response is delivered with [ResponseModeFormPost], or with
-// [ResponseModeFormPostJWT] when [Config.ResponseMode] is a signed one, as the query must not have tokens and a fragment
-// does not reach the application. Another [WithResponseMode] is [ErrOptionInvalid]. A form post comes from the site of the
+// [ResponseModeFormPostJWT] when [Config.ResponseMode] is a signed one, as the query must not have tokens. With
+// [ResponseModeFragment], in [WithResponseMode] or [Config.ResponseMode], a page of the application has to send it the
+// response, see [CallbackFragment]. Another [WithResponseMode] is [ErrOptionInvalid]. A form post comes from the site of the
 // server, so a cookie which finds the [State] needs 'SameSite=None'. The redirect URI must not use the 'http' scheme,
 // except with a loopback host.
 //
@@ -109,8 +118,11 @@ func (o *authorizeOptions) settleFlow(config Config, redirectURI string) error {
 	case flow.token && config.DPoP != nil && !config.AllowUnboundTokens:
 		return fmt.Errorf("%w: an access token of the authorization response cannot be bound with Config.DPoP, which needs Config.AllowUnboundTokens",
 			ErrOptionInvalid)
+	case o.responseMode == ResponseModeFragment:
+		return nil
 	case o.responseModeGiven && o.responseMode.delivery() != ResponseModeFormPost:
-		return fmt.Errorf("%w: the implicit and hybrid flows need the %s or %s response mode", ErrOptionInvalid, ResponseModeFormPost, ResponseModeFormPostJWT)
+		return fmt.Errorf("%w: the implicit and hybrid flows need the %s, %s or %s response mode",
+			ErrOptionInvalid, ResponseModeFormPost, ResponseModeFormPostJWT, ResponseModeFragment)
 	case o.responseMode.signed():
 		o.responseMode = ResponseModeFormPostJWT
 	default:

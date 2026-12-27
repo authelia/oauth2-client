@@ -48,6 +48,11 @@ const (
 	// ResponseModeFormPost delivers the response in the body of a POST to the redirect URI.
 	ResponseModeFormPost ResponseMode = "form_post"
 
+	// ResponseModeFragment delivers the response in the fragment of the redirect URI, which the browser does not send to the
+	// application: a page of the application has to send it, and [CallbackFragment] reads it. It is the default of servers
+	// for [WithImplicitFlow] and [WithHybridFlow], which here use it only when it is chosen.
+	ResponseModeFragment ResponseMode = "fragment"
+
 	// ResponseModeJWT delivers a signed response, as JWT Secured Authorization Response Mode for OAuth 2.0 (JARM)
 	// defines, in the way which is the default for the response type, which for the code flow is the query of the
 	// redirect URI.
@@ -200,7 +205,7 @@ type Config struct {
 	// ResponseMode is the response mode which is requested. The default is [ResponseModeQuery]. With [ResponseModeJWT],
 	// [ResponseModeQueryJWT] or [ResponseModeFormPostJWT] the response must be signed, and [Client.Callback] and
 	// [AuthorizationResponse.Exchange] refuse one which is not. [WithImplicitFlow] and [WithHybridFlow] use the form post
-	// mode of the same kind instead of one which uses the query.
+	// mode of the same kind instead of one which uses the query, and keep [ResponseModeFragment].
 	ResponseMode ResponseMode
 
 	// RequirePAR sends every authorization request as a pushed authorization request.

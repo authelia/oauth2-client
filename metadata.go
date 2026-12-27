@@ -111,8 +111,9 @@ type Metadata struct {
 	// in it, in any order, unless it is absent or empty, which [Client.Authorize] checks.
 	ResponseTypesSupported []string `json:"response_types_supported,omitzero"`
 
-	// ResponseModesSupported lists the supported response modes. A response mode other than [ResponseModeQuery] must be in
-	// it. When it is absent or empty this package does not check the response mode, although RFC 8414 gives an absent list
+	// ResponseModesSupported lists the supported response modes. A response mode other than the default of the flow, which is
+	// [ResponseModeQuery], or [ResponseModeFragment] with [WithImplicitFlow] and [WithHybridFlow], must be in it, as must one
+	// of [Config.ResponseMode] other than [ResponseModeQuery]. When it is absent or empty this package does not check the response mode, although RFC 8414 gives an absent list
 	// the default of 'query' and 'fragment'.
 	ResponseModesSupported []string `json:"response_modes_supported,omitzero"`
 

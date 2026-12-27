@@ -464,7 +464,7 @@ func (p *testProvider) discovery(t *testing.T) http.HandlerFunc {
 			metadataIntrospectionSigningAlgValuesSupported:     []string{algRS256},
 			metadataJWKSURI:                                    p.server.URL + pathJWKS,
 			metadataAuthorizationResponseIssParameterSupported: p.advertiseIssuer,
-			metadataResponseModesSupported:                     []string{responseModeQuery, responseModeFormPost},
+			metadataResponseModesSupported:                     []string{responseModeQuery, responseModeFormPost, responseModeFragment},
 			metadataCodeChallengeMethodsSupported:              []string{challengeMethodS256},
 			metadataTokenEndpointAuthMethodsSupported: []string{
 				methodNone, methodClientSecretBasic, methodClientSecretPost, methodClientSecretJWT, methodPrivateKeyJWT,

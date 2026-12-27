@@ -219,7 +219,8 @@ func WithLoginHint(hint string) AuthorizeOption {
 }
 
 // WithResponseMode requests this response mode instead of [Config.ResponseMode]. With [Config.AuthorizationEncryption]
-// it must be a signed one, such as [ResponseModeQueryJWT]. [WithImplicitFlow] and [WithHybridFlow] need a form post.
+// it must be a signed one, such as [ResponseModeQueryJWT]. [WithImplicitFlow] and [WithHybridFlow] need a form post
+// or [ResponseModeFragment].
 func WithResponseMode(mode ResponseMode) AuthorizeOption {
 	return authorizeOption(func(o *authorizeOptions) error {
 		return o.set(paramResponseMode, string(mode))

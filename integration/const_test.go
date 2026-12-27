@@ -6,6 +6,7 @@ package integration_test
 
 const (
 	responseModeFormPost = "form_post"
+	responseModeFragment = "fragment"
 	responseModeQuery    = "query"
 )
 

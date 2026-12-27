@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 )
 
 // CallbackOption changes one call of [Client.Callback] or [AuthorizationResponse.Exchange]. There are none yet.
@@ -22,8 +23,9 @@ type CallbackOption func(*callbackOptions) error
 type callbackOptions struct{}
 
 // Callback finishes the authorization which [Client.Authorize] started. The state is that of the request, the parameters
-// are those of the response, and the mode is the way they were delivered, [ResponseModeQuery] or
-// [ResponseModeFormPost]; [CallbackParameters] returns both for a [http.Request]. An application which finds the state
+// are those of the response, and the mode is the way they were delivered, [ResponseModeQuery],
+// [ResponseModeFormPost] or [ResponseModeFragment]; [CallbackParameters] returns both for a [http.Request], and
+// [CallbackFragment] for a fragment. An application which finds the state
 // by the 'state' parameter uses [Client.ReadCallback] instead. An empty parameter is treated as an
 // absent one, though it counts as a repetition.
 //
@@ -379,6 +381,28 @@ func CallbackParameters(r *http.Request) (ResponseMode, url.Values, error) {
 	default:
 		return "", nil, fmt.Errorf("%w: the method of the authorization response must be GET or POST", ErrResponseInvalid)
 	}
+}
+
+// CallbackFragment returns the parameters of an authorization response which was delivered in the fragment of the redirect
+// URI, and [ResponseModeFragment], for [Client.Callback] or [Client.ReadCallbackValues]. The fragment is as the browser has
+// it, 'location.hash' in a script: still encoded, with or without the '#' before it. One which is larger than 64 KiB is
+// [ErrResponseTooLarge], and one which cannot be parsed, or is a whole URL, is [ErrResponseInvalid].
+//
+// The browser does not send a fragment, so a page of the application at the redirect URI does, see "Responses in the
+// fragment" in the package documentation.
+func CallbackFragment(fragment string) (ResponseMode, url.Values, error) {
+	if int64(len(fragment)) > limitCallback {
+		return "", nil, fmt.Errorf("%w: the limit is %d bytes", ErrResponseTooLarge, limitCallback)
+	}
+
+	fragment = strings.TrimPrefix(fragment, "#")
+
+	// A fragment cannot have another, so this is a URL, whose first parameter would be lost.
+	if strings.Contains(fragment, "#") {
+		return "", nil, fmt.Errorf("%w: the fragment has a '#'", ErrResponseInvalid)
+	}
+
+	return parseCallback(ResponseModeFragment, fragment)
 }
 
 func readFormPost(r *http.Request) (string, error) {

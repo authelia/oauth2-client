@@ -5,11 +5,13 @@
 package oauth2
 
 import (
+	"cmp"
 	"crypto/rand"
 	"crypto/rsa"
 	"maps"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -34,6 +36,7 @@ func TestAuthorizeFlow(t *testing.T) {
 		configure    func(*Config)
 		responseType string
 		mode         ResponseMode
+		unsent       bool
 		pkce         bool
 		err          error
 		message      string
@@ -54,6 +57,14 @@ func TestAuthorizeFlow(t *testing.T) {
 		{name: "ShouldAcceptAnotherOrder", opts: []AuthorizeOption{WithHybridFlow(HybridCodeIDToken)}, document: map[string]any{metadataResponseTypesSupported: []string{"code", "id_token code"}}, responseType: "code id_token", mode: ResponseModeFormPost, pkce: true},
 		{name: "ShouldNotNeedATokenEndpoint", opts: []AuthorizeOption{WithImplicitFlow(ImplicitIDToken)}, document: map[string]any{metadataTokenEndpoint: nil}, responseType: "id_token", mode: ResponseModeFormPost},
 		{name: "ShouldTurnTheMetadataCheckOff", opts: []AuthorizeOption{WithImplicitFlow(ImplicitIDToken)}, document: map[string]any{metadataResponseTypesSupported: []string{"code"}}, configure: func(c *Config) { c.Metadata.ResponseTypesSupported = []string{} }, responseType: "id_token", mode: ResponseModeFormPost},
+
+		// OAuth 2.0 Multiple Response Type Encoding Practices Section 2.1: the default is NOT RECOMMENDED as a value.
+		{name: "ShouldNotSendTheFragmentModeOfTheImplicitFlow", opts: []AuthorizeOption{WithImplicitFlow(ImplicitIDToken), WithResponseMode(ResponseModeFragment)}, responseType: "id_token", mode: ResponseModeFragment, unsent: true},
+		{name: "ShouldNotSendTheFragmentModeOfTheHybridFlow", opts: []AuthorizeOption{WithResponseMode(ResponseModeFragment), WithHybridFlow(HybridCodeIDToken)}, responseType: "code id_token", mode: ResponseModeFragment, unsent: true, pkce: true},
+		{name: "ShouldKeepTheFragmentModeOfTheConfiguration", opts: []AuthorizeOption{WithImplicitFlow(ImplicitIDToken)}, configure: func(c *Config) { c.ResponseMode = ResponseModeFragment }, responseType: "id_token", mode: ResponseModeFragment, unsent: true},
+		{name: "ShouldNotNeedTheFragmentModeToBeListed", opts: []AuthorizeOption{WithImplicitFlow(ImplicitIDToken), WithResponseMode(ResponseModeFragment)}, document: map[string]any{metadataResponseModesSupported: []string{"query"}}, responseType: "id_token", mode: ResponseModeFragment, unsent: true},
+		{name: "ShouldSendTheFragmentModeOfTheCodeFlow", opts: []AuthorizeOption{WithResponseMode(ResponseModeFragment)}, responseType: "code", mode: ResponseModeFragment, pkce: true},
+		{name: "ShouldNeedTheFragmentModeOfTheCodeFlowToBeListed", opts: []AuthorizeOption{WithResponseMode(ResponseModeFragment)}, document: map[string]any{metadataResponseModesSupported: []string{"query"}}, err: ErrMetadataUnsupported, message: "response mode"},
 
 		{name: "ShouldRefuseAHybridTypeForTheImplicitFlow", opts: []AuthorizeOption{WithImplicitFlow("code id_token")}, err: ErrOptionInvalid, message: "response_type"},
 		{name: "ShouldRefuseTheTokenType", opts: []AuthorizeOption{WithImplicitFlow("token")}, err: ErrOptionInvalid, message: "response_type"},
@@ -96,7 +107,8 @@ func TestAuthorizeFlow(t *testing.T) {
 			request, query := test.authorize(t, tc.opts...)
 
 			assert.Equal(t, tc.responseType, query.Get(paramResponseType))
-			assert.Equal(t, string(tc.mode), query.Get(paramResponseMode))
+			assert.Equal(t, tc.mode != "" && !tc.unsent, query.Has(paramResponseMode))
+			assert.Equal(t, cmp.Or(tc.mode, ResponseModeQuery), request.State.ResponseMode)
 			assert.NotEmpty(t, query.Get(paramNonce))
 			assert.Equal(t, tc.pkce, query.Has(paramCodeChallenge))
 			assert.Equal(t, tc.pkce, query.Has(paramCodeChallengeMethod))
@@ -327,6 +339,118 @@ func TestHybridCallbackShouldUseRotatedKeys(t *testing.T) {
 	}
 }
 
+func TestFragmentCallback(t *testing.T) {
+	testCases := []struct {
+		name string
+		have AuthorizeOption
+	}{
+		{name: "ShouldSignInWithAnIDToken", have: WithImplicitFlow(ImplicitIDToken)},
+		{name: "ShouldSignInWithAnIDTokenAndAToken", have: WithImplicitFlow(ImplicitIDTokenToken)},
+		{name: "ShouldSignInWithACodeAndAnIDToken", have: WithHybridFlow(HybridCodeIDToken)},
+		{name: "ShouldSignInWithACodeAndAToken", have: WithHybridFlow(HybridCodeToken)},
+		{name: "ShouldSignInWithAll", have: WithHybridFlow(HybridCodeIDTokenToken)},
+		{name: "ShouldSignInWithACode", have: WithImplicitFlow("")},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			test := newFlowTest(t, nil)
+			state := test.authorize(t, tc.have, WithResponseMode(ResponseModeFragment))
+			test.respond(http.StatusOK, test.tokens(t, state, nil))
+
+			mode, parameters, err := CallbackFragment("#" + test.response(t, state, nil).Encode())
+			require.NoError(t, err)
+
+			response, err := test.client.ReadCallbackValues(t.Context(), mode, parameters)
+			require.NoError(t, err)
+			assert.Equal(t, state.State, response.State())
+
+			result, err := response.Exchange(t.Context(), state)
+			require.NoError(t, err)
+			assert.Equal(t, "john", result.IDToken.Claims.Subject())
+		})
+	}
+
+	t.Run("ShouldReportAnError", func(t *testing.T) {
+		test := newFlowTest(t, nil)
+		state := test.authorize(t, WithImplicitFlow(ImplicitIDToken), WithResponseMode(ResponseModeFragment))
+
+		mode, parameters, err := CallbackFragment("#error=login_required&state=" + state.State)
+		require.NoError(t, err)
+
+		_, err = test.client.Callback(t.Context(), state, mode, parameters)
+
+		var serverError *ServerError
+
+		require.ErrorAs(t, err, &serverError)
+		assert.Equal(t, "login_required", serverError.Code)
+	})
+
+	t.Run("ShouldRefuseAFragmentWhichWasNotAskedFor", func(t *testing.T) {
+		test := newFlowTest(t, nil)
+		state := test.authorize(t, WithImplicitFlow(ImplicitIDToken))
+
+		_, err := test.client.Callback(t.Context(), state, ResponseModeFragment, test.response(t, state, nil))
+		require.ErrorIs(t, err, ErrResponseModeMismatch)
+	})
+
+	t.Run("ShouldRefuseAFormPostInsteadOfAFragment", func(t *testing.T) {
+		test := newFlowTest(t, nil)
+		state := test.authorize(t, WithImplicitFlow(ImplicitIDToken), WithResponseMode(ResponseModeFragment))
+
+		_, err := test.client.Callback(t.Context(), state, ResponseModeFormPost, test.response(t, state, nil))
+		require.ErrorIs(t, err, ErrResponseModeMismatch)
+	})
+}
+
+func TestCallbackFragment(t *testing.T) {
+	// OpenID Connect Core 1.0 Section 3.2.2.5.
+	const example = "access_token=SlAV32hkKG&token_type=bearer&id_token=eyJ0.eyJ1c.ZXso&expires_in=3600&state=af0ifjsldkj"
+
+	parsed := url.Values{
+		"access_token": {"SlAV32hkKG"}, "token_type": {"bearer"}, "id_token": {"eyJ0.eyJ1c.ZXso"},
+		"expires_in": {"3600"}, "state": {"af0ifjsldkj"},
+	}
+
+	testCases := []struct {
+		name     string
+		have     string
+		expected url.Values
+		err      error
+	}{
+		{name: "ShouldReadTheExample", have: example, expected: parsed},
+		{name: "ShouldReadTheExampleWithItsDelimiter", have: "#" + example, expected: parsed},
+		{name: "ShouldDecode", have: "#state=a%2Bb%23c+d", expected: url.Values{"state": {"a+b#c d"}}},
+		{name: "ShouldKeepRepetitions", have: "state=a&state=b", expected: url.Values{"state": {"a", "b"}}},
+		{name: "ShouldReadNothing", have: "", expected: url.Values{}},
+		{name: "ShouldReadOnlyTheDelimiter", have: "#", expected: url.Values{}},
+		{name: "ShouldReadUpToTheLimit", have: "#a=" + strings.Repeat("a", 64<<10-3), expected: url.Values{"a": {strings.Repeat("a", 64<<10-3)}}},
+		{name: "ShouldRefuseMoreThanTheLimit", have: "#a=" + strings.Repeat("a", 64<<10-2), err: ErrResponseTooLarge},
+		{name: "ShouldRefuseAURL", have: "https://client.example.org/cb#" + example, err: ErrResponseInvalid},
+		{name: "ShouldRefuseTwoDelimiters", have: "##" + example, err: ErrResponseInvalid},
+		{name: "ShouldRefuseWhatCannotBeParsed", have: "#state=secret-state%zz", err: ErrResponseInvalid},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mode, actual, err := CallbackFragment(tc.have)
+			assert.Equal(t, tc.expected, actual)
+
+			if tc.err != nil {
+				require.ErrorIs(t, err, tc.err)
+				assert.NotContains(t, err.Error(), "secret-")
+				assert.NotContains(t, err.Error(), "SlAV32hkKG")
+				assert.Empty(t, mode)
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, ResponseModeFragment, mode)
+		})
+	}
+}
+
 func TestFlowCallbackShouldRefuse(t *testing.T) {
 	implicit, hybrid := WithImplicitFlow(ImplicitIDTokenToken), WithHybridFlow(HybridCodeIDTokenToken)
 	set := func(name string, values ...string) func(url.Values) {
@@ -359,6 +483,7 @@ func TestFlowCallbackShouldRefuse(t *testing.T) {
 		{name: "AnError", opt: implicit, change: set(paramError, errorUnmetAuthenticationRequirements), err: ErrAuthenticationUnmet},
 		{name: "AnotherState", opt: implicit, change: set(paramState, "other"), err: ErrStateMismatch},
 		{name: "TheQuery", opt: implicit, mode: ResponseModeQuery, err: ErrResponseModeMismatch},
+		{name: "TheFragment", opt: implicit, mode: ResponseModeFragment, err: ErrResponseModeMismatch},
 		{name: "AnotherNonce", opt: implicit, claims: map[string]any{claimNonce: "other"}, err: ErrClaimInvalid, message: "'nonce'"},
 		{name: "AnotherNonceBesideACode", opt: hybrid, claims: map[string]any{claimNonce: "other"}, err: ErrClaimInvalid, message: "'nonce'"},
 		{name: "AnotherAudience", opt: hybrid, claims: map[string]any{claimAudience: "other"}, err: ErrClaimInvalid, message: "'aud'"},

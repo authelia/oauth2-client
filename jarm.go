@@ -22,7 +22,7 @@ func (m ResponseMode) signed() bool {
 }
 
 func (m ResponseMode) supported() bool {
-	return m == ResponseModeQuery || m == ResponseModeFormPost || m.signed()
+	return m == ResponseModeQuery || m == ResponseModeFormPost || m == ResponseModeFragment || m.signed()
 }
 
 func (m ResponseMode) delivery() ResponseMode {
