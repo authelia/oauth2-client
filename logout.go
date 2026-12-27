@@ -17,11 +17,16 @@ import (
 
 // LogoutRequest is a logout request which is ready to be made.
 //
-// The URL may have an ID Token and a 'state', so this is redacted when it is formatted or is itself the value which is
-// logged. A struct, slice or map which has one must not be logged with a JSON handler.
+// The URL and the FormFields may have an ID Token and a 'state', so this is redacted when it is formatted or is itself the
+// value which is logged. A struct, slice or map which has one must not be logged with a JSON handler.
 type LogoutRequest struct {
 	// URL is the URL to redirect the browser of the end user to.
 	URL string
+
+	// FormAction and FormFields are the same request as a form, for a page which posts it instead of the redirect: its
+	// 'action', and the name and value of each hidden field. The page must escape them for HTML, as html/template does.
+	FormAction string
+	FormFields url.Values
 
 	// State is what the caller must store to check the return of the browser. It is nil without a redirect URI, see
 	// [WithPostLogoutRedirect], as the browser does not return then.
@@ -142,8 +147,7 @@ func WithPostLogoutRedirect(uri string) EndSessionOption {
 // not secure is [ErrURLInsecure], which does not stop a login.
 //
 // A server also accepts the parameters in a form which is posted, which keeps the hint out of the URL and has no limit on
-// its length. To make one, take the URL without its query as the action of the form, and each parameter of the query as a
-// hidden field of it. A browser does not send a cookie with 'SameSite=Lax' with a form which another site posts, so the
+// its length. LogoutRequest.FormAction and LogoutRequest.FormFields are what a page needs for one. A browser does not send a cookie with 'SameSite=Lax' with a form which another site posts, so the
 // server may then not find its session.
 func (c *Client) EndSession(ctx context.Context, opts ...EndSessionOption) (*LogoutRequest, error) {
 	options := &endSessionOptions{parameters: map[string]string{}}
@@ -184,15 +188,19 @@ func (c *Client) EndSession(ctx context.Context, opts ...EndSessionOption) (*Log
 		parameters[paramState] = state.State
 	}
 
-	for name, value := range parameters {
-		if value != "" {
-			query.Set(name, value)
-		}
-	}
+	fields := url.Values{}
+	addParameters(fields, parameters)
 
+	// The action keeps the other parameters of the endpoint, which the server may read from the query only.
+	maps.DeleteFunc(query, func(name string, _ []string) bool { return fields.Has(name) })
+
+	action := *endpoint
+	action.RawQuery = query.Encode()
+
+	maps.Copy(query, fields)
 	endpoint.RawQuery = query.Encode()
 
-	return &LogoutRequest{URL: endpoint.String(), State: state}, nil
+	return &LogoutRequest{URL: endpoint.String(), FormAction: action.String(), FormFields: fields, State: state}, nil
 }
 
 func (c *Client) newLogoutState() (*LogoutState, error) {

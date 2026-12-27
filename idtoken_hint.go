@@ -57,7 +57,7 @@ func (h idTokenHintOption) check() error {
 //
 // The hint is in the URL, so it reaches the history of the browser and the logs of the server and of what is between.
 // IDToken.Raw is the token after decryption, so an encrypted ID Token shows there what the encryption was to hide. For a
-// sign-in, [WithPAR] keeps it out of the URL. See [Client.EndSession] for how to post it for a logout.
+// sign-in, [WithPAR] keeps it out of the URL, and LogoutRequest.FormFields does for a logout.
 func WithIDTokenHint(raw string) EndUserOption {
 	return idTokenHintOption(raw)
 }

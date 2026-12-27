@@ -326,6 +326,31 @@ func TestEndSession(t *testing.T) {
 	})
 }
 
+func TestEndSessionForm(t *testing.T) {
+	secret := randomSecret(t)
+	p := newProvider(t, newRegistration(secret, methodClientSecretBasic))
+	a := newApplication(t, p, newClient(t, p, rp.ClientSecretBasic(secret)), applicationOptions{})
+	b := a.signIn(t, p)
+
+	request, err := a.client.EndSession(t.Context(), rp.WithIDTokenHint(b.result.IDToken.Raw), rp.WithPostLogoutRedirect(a.server.URL+pathLoggedOut))
+	require.NoError(t, err)
+
+	response, err := b.PostForm(request.FormAction, request.FormFields)
+	require.NoError(t, err)
+	require.NoError(t, response.Body.Close())
+	require.Equal(t, http.StatusSeeOther, response.StatusCode)
+
+	requests := p.received(pathEndSession)
+	require.Len(t, requests, 1)
+	assert.Empty(t, requests[0].query)
+	assert.Equal(t, request.FormFields, requests[0].form)
+
+	location, err := response.Location()
+	require.NoError(t, err)
+	assert.Equal(t, a.server.URL+pathLoggedOut, location.Scheme+"://"+location.Host+location.Path)
+	require.NoError(t, a.client.EndSessionCallback(*request.State, location.Query()))
+}
+
 func TestBackChannelLogout(t *testing.T) {
 	requireClaims := func(t *testing.T, p *testProvider, token string, b browser) {
 		t.Helper()

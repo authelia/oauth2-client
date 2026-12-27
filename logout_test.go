@@ -81,6 +81,8 @@ func TestEndSession(t *testing.T) {
 			parsed, err := url.Parse(request.URL)
 			require.NoError(t, err)
 			assert.Equal(t, test.provider.URL+testEndSessionPath, parsed.Scheme+"://"+parsed.Host+parsed.Path)
+			assert.Equal(t, test.provider.URL+testEndSessionPath, request.FormAction)
+			assert.Equal(t, query, request.FormFields)
 
 			if !tc.state {
 				assert.Nil(t, request.State)
@@ -98,6 +100,43 @@ func TestEndSession(t *testing.T) {
 
 			tc.expected.Set(paramState, request.State.State)
 			assert.Equal(t, tc.expected, query)
+		})
+	}
+}
+
+func TestEndSessionForm(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     string
+		expected string
+		url      string
+	}{
+		{name: "ShouldHaveNoQueryWithoutOne", expected: testEndSessionPath, url: testEndSessionPath + "?client_id=client&id_token_hint=hint"},
+		{
+			name:     "ShouldKeepTheQueryOfTheEndpointInTheAction",
+			have:     "?tenant=a&tenant=b",
+			expected: testEndSessionPath + "?tenant=a&tenant=b",
+			url:      testEndSessionPath + "?client_id=client&id_token_hint=hint&tenant=a&tenant=b",
+		},
+		{
+			name:     "ShouldRemoveAParameterWhichIsAField",
+			have:     "?client_id=other&tenant=a",
+			expected: testEndSessionPath + "?tenant=a",
+			url:      testEndSessionPath + "?client_id=client&id_token_hint=hint&tenant=a",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			test := newLogoutTest(t, func(p *testProvider, m map[string]any) {
+				m[metadataEndSessionEndpoint] = p.URL + testEndSessionPath + tc.have
+			}, nil)
+
+			request, _ := test.endSession(t, WithIDTokenHint("hint"))
+
+			assert.Equal(t, test.provider.URL+tc.expected, request.FormAction)
+			assert.Equal(t, url.Values{paramClientID: {"client"}, paramIDTokenHint: {"hint"}}, request.FormFields)
+			assert.Equal(t, test.provider.URL+tc.url, request.URL)
 		})
 	}
 }
@@ -423,8 +462,11 @@ func TestLogoutStateRedaction(t *testing.T) {
 	request := LogoutRequest{
 		URL:   "https://issuer.example.com/logout?state=secret-state&id_token_hint=secret-hint&logout_hint=private-hint",
 		State: &state,
+
+		FormAction: "https://issuer.example.com/logout",
+		FormFields: url.Values{paramState: {"secret-state"}, paramIDTokenHint: {"secret-hint"}},
 	}
-	withoutState := LogoutRequest{URL: request.URL}
+	withoutState := LogoutRequest{URL: request.URL, FormFields: request.FormFields}
 
 	values := map[string]any{
 		"State": state, "StatePointer": &state, "StateSlice": []LogoutState{state},

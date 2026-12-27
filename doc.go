@@ -204,7 +204,7 @@
 // [WithIDTokenHint], which also says what the token shows to those who see URLs. The newest one is the best. A Result
 // may have none, and the request is then made without a hint. When the end user logs out, end the session of the
 // application first, then call EndSession. What comes back from the server does not say whether anyone was logged out,
-// see [Client.EndSessionCallback]. The request can also be posted as a form, see [Client.EndSession].
+// see [Client.EndSessionCallback]. The request can also be posted as a form, see [LogoutRequest].
 //
 // # Being signed out by the server
 //
