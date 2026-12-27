@@ -81,6 +81,9 @@ type Result struct {
 	// Scopes are the scopes which were requested. Those which were granted are in Token.Scopes.
 	Scopes []string `json:"scopes,omitempty"`
 
+	// RequestedClaims are the claims which the 'claims' parameter of the login requested, for [Result.ClaimLocations].
+	RequestedClaims RequestedClaims `json:"requested_claims,omitzero"`
+
 	// GrantedScopes are the scopes of the original grant, which a refresh without [WithScopes] asks for. It is
 	// empty when none was granted, and nil when that is not known.
 	GrantedScopes []string `json:"granted_scopes,omitzero"`
@@ -137,6 +140,7 @@ func (r *Result) clone() *Result {
 	cloned.AuthTime = clonePointer(r.AuthTime)
 	cloned.AMR = slices.Clone(r.AMR)
 	cloned.RequiredACR = slices.Clone(r.RequiredACR)
+	cloned.RequestedClaims = r.RequestedClaims.clone()
 	cloned.GrantedAuthorizationDetails = slices.Clone(r.GrantedAuthorizationDetails)
 	cloned.Scopes = slices.Clone(r.Scopes)
 	cloned.GrantedScopes = slices.Clone(r.GrantedScopes)

@@ -13,6 +13,29 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestWithClaimsOfUserInfoShouldRequireAnAccessToken(t *testing.T) {
+	userInfo := ClaimsRequest{UserInfo: map[string]ClaimRequest{ClaimEmail: {}}}
+
+	testCases := []struct {
+		name string
+		have []AuthorizeOption
+		err  error
+	}{
+		{name: "ShouldRefuseAnIDTokenAlone", have: []AuthorizeOption{WithImplicitFlow(ImplicitIDToken), WithClaims(userInfo)}, err: ErrOptionInvalid},
+		{name: "ShouldRefuseTheParameter", have: []AuthorizeOption{WithImplicitFlow(ImplicitIDToken), WithParameter(paramClaims, `{"userinfo":{"email":null}}`)}, err: ErrOptionInvalid},
+		{name: "ShouldAcceptClaimsOfTheIDToken", have: []AuthorizeOption{WithImplicitFlow(ImplicitIDToken), WithClaims(ClaimsRequest{IDToken: userInfo.UserInfo})}},
+		{name: "ShouldAcceptAnAccessTokenOfTheResponse", have: []AuthorizeOption{WithImplicitFlow(ImplicitIDTokenToken), WithClaims(userInfo)}},
+		{name: "ShouldAcceptACode", have: []AuthorizeOption{WithHybridFlow(HybridCodeIDToken), WithClaims(userInfo)}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := newAuthorizeTest(t, nil, nil).client.Authorize(t.Context(), testRedirectURI, tc.have...)
+			require.ErrorIs(t, err, tc.err)
+		})
+	}
+}
+
 func TestWithClaims(t *testing.T) {
 	testCases := []struct {
 		name     string

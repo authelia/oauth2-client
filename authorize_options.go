@@ -71,6 +71,11 @@ func newAuthorizeOptions(config Config, redirectURI string, opts []AuthorizeOpti
 		return nil, err
 	}
 
+	// The claims of the UserInfo endpoint need an access token, which this response type does not give.
+	if options.responseType == string(ImplicitIDToken) && len(options.requested.UserInfo) > 0 {
+		return nil, fmt.Errorf("%w: the %s parameter requests claims of the userinfo endpoint, and this flow gives no access token", ErrOptionInvalid, paramClaims)
+	}
+
 	return options, nil
 }
 

@@ -200,6 +200,8 @@ func (c *Client) newResult(state State, token *Token) *Result {
 		ClientID:  c.config.ClientID,
 		Scopes:    slices.Clone(state.Scopes),
 		Resources: slices.Clone(state.Resources),
+
+		RequestedClaims: state.RequestedClaims.clone(),
 	}
 
 	if token != nil {

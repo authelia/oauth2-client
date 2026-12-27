@@ -129,6 +129,11 @@
 // A server may leave out a claim which it was asked for, also an Essential one, so the application checks for those which it
 // needs. Metadata.ClaimsParameterSupported says whether the server supports this.
 //
+// [Result.ClaimLocations] says where a claim should be by the rules of OpenID Connect. The claims of a scope are in the
+// UserInfo response, unless the login gives no access token, and [WithClaims] adds claims to where it requests them. The
+// library does not merge the two, as which one is preferred is for the application to say. Take what identifies the end
+// user and how they signed in from the ID Token only.
+//
 // # Fine-grained authorization
 //
 // A scope is a name. An authorization detail, RFC 9396, is a JSON object which says what is to be authorized, such as one

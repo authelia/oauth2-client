@@ -68,7 +68,8 @@ func (f flow) defaultMode() ResponseMode {
 // except with a loopback host, whatever [Config.AllowInsecureRedirectURI] says.
 //
 // The tokens of the [Result] are those of the response. With [ImplicitIDToken] its Token is empty, so it signs the end user
-// in and can do nothing else. There is never a refresh token.
+// in and can do nothing else, and a request for claims of the UserInfo endpoint is [ErrOptionInvalid]. There is never a
+// refresh token.
 //
 // RFC 9700 Section 2.1.2 says that a client should not ask for an access token this way, as it can leak and cannot be
 // bound to a key. So [ImplicitIDTokenToken] with [Config.DPoP] is [ErrOptionInvalid] without [Config.AllowUnboundTokens].

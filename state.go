@@ -85,6 +85,9 @@ type State struct {
 	// the 'id_token_hint' has it. It is empty when there is no requirement.
 	RequiredSubject string `json:"required_subject,omitempty"`
 
+	// RequestedClaims are the claims of the 'claims' parameter of the request, for [Result.ClaimLocations].
+	RequestedClaims RequestedClaims `json:"requested_claims,omitzero"`
+
 	// CreatedAt is when the request was made.
 	CreatedAt time.Time `json:"created_at"`
 
@@ -155,6 +158,7 @@ func (c *Client) newState(redirectURI string, options *authorizeOptions, issuerR
 		MaxAge:           options.required.maxAge,
 		AuthTimeRequired: options.required.authTime,
 		RequiredSubject:  options.required.subject,
+		RequestedClaims:  options.requested,
 		CreatedAt:        now,
 		ExpiresAt:        now.Add(c.config.StateLifetime),
 		DPoPThumbprint:   key.Thumbprint(),

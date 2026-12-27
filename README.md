@@ -75,6 +75,7 @@ complete [examples](example_test.go) are:
 | `Example_telegram`                | A login with Telegram, which has no UserInfo endpoint                      |
 | `Example_tokenSource`             | An API client which refreshes its tokens                                   |
 | `ExampleWithClaims`               | A new authentication of the same end user, and a request for single claims |
+| `ExampleResult_ClaimLocations`    | Whether a claim should be in the ID Token or the UserInfo                  |
 | `ExampleWithHybridFlow`           | A login with the Hybrid Flow                                               |
 | `ExampleCallbackFragment`         | The response of such a login in the fragment of the URL                    |
 | `ExampleWithAuthorizationDetails` | A payment which the end user approves, with Rich Authorization Requests    |

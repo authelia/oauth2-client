@@ -15,6 +15,7 @@ import (
 	"encoding/json/v2"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"html/template"
 	"io"
 	"log"
@@ -483,6 +484,28 @@ func ExampleWithClaims() {
 	}
 
 	_, _ = again, email
+}
+
+// Where the claims of a login should be. Those of a scope are in the UserInfo response, and the 'claims' parameter has also
+// requested the email address of the ID Token.
+func ExampleResult_ClaimLocations() {
+	result := &oauth2.Result{
+		Scopes:          []string{oauth2.ScopeOpenID, oauth2.ScopeProfile, oauth2.ScopeEmail},
+		Token:           oauth2.Token{AccessToken: "example"},
+		RequestedClaims: oauth2.RequestedClaims{IDToken: []string{oauth2.ClaimEmail}},
+	}
+
+	for _, claim := range []string{oauth2.ClaimAuthTime, oauth2.ClaimName, oauth2.ClaimEmail, "groups"} {
+		locations := result.ClaimLocations(claim)
+
+		fmt.Printf("%s: id token %t, userinfo %t\n", claim, locations.IDToken, locations.UserInfo)
+	}
+
+	// Output:
+	// auth_time: id token true, userinfo false
+	// name: id token false, userinfo true
+	// email: id token true, userinfo true
+	// groups: id token false, userinfo false
 }
 
 // The end user is known before the code is exchanged, as the server returns an ID Token beside it. The response is a form

@@ -553,3 +553,20 @@ var loginInitiationParameters = []string{paramIssuer, paramLoginHint, paramTarge
 var frontChannelLogoutParameters = []string{paramIssuer, paramSessionID}
 
 var reservedLogoutParameters = []string{paramClientID, paramPostLogoutRedirectURI, paramState}
+
+var (
+	scopeClaims = map[string][]string{
+		ScopeProfile: {
+			ClaimName, ClaimFamilyName, ClaimGivenName, ClaimMiddleName, ClaimNickname, ClaimPreferredUsername, ClaimProfile,
+			ClaimPicture, ClaimWebsite, ClaimGender, ClaimBirthdate, ClaimZoneInfo, ClaimLocale, ClaimUpdatedAt,
+		},
+		ScopeEmail:   {ClaimEmail, ClaimEmailVerified},
+		ScopeAddress: {ClaimAddress},
+		ScopePhone:   {ClaimPhoneNumber, ClaimPhoneNumberVerified},
+	}
+
+	idTokenOwnClaims = []string{
+		claimIssuer, ClaimSubject, claimAudience, claimExpiry, claimIssuedAt, ClaimAuthTime, claimNonce, ClaimACR, ClaimAMR,
+		claimAuthorizedParty, claimAccessTokenHash, claimCodeHash, claimSessionID,
+	}
+)

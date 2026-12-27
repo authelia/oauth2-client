@@ -90,6 +90,8 @@ type authentication struct {
 
 	checkedClaims bool
 
+	requested RequestedClaims
+
 	required requirements
 }
 
@@ -222,6 +224,7 @@ func (a *authentication) settleClaims(openID bool) error {
 
 	a.required.authTime = request.IDToken.AuthTime != nil && request.IDToken.AuthTime.Essential
 	a.required.subject = strings.Join(subjects, "")
+	a.requested = readRequestedClaims(value)
 
 	return nil
 }
