@@ -292,23 +292,31 @@ func isTrue(value *bool) bool {
 type metadataURL struct{ name, value string }
 
 func (m Metadata) checkURLs(allowLoopback bool) error {
-	return checkMetadataURLs(allowLoopback,
-		metadataURL{metadataAuthorizationEndpoint, m.AuthorizationEndpoint},
-		metadataURL{metadataTokenEndpoint, m.TokenEndpoint},
-		metadataURL{metadataUserInfoEndpoint, m.UserInfoEndpoint},
-		metadataURL{metadataJWKSURI, m.JWKSURI},
-		metadataURL{metadataPAREndpoint, m.PushedAuthorizationRequestEndpoint},
-	)
+	return checkMetadataURLs(allowLoopback, m.urls()...)
+}
+
+func (m Metadata) urls() []metadataURL {
+	return []metadataURL{
+		{metadataAuthorizationEndpoint, m.AuthorizationEndpoint},
+		{metadataTokenEndpoint, m.TokenEndpoint},
+		{metadataUserInfoEndpoint, m.UserInfoEndpoint},
+		{metadataJWKSURI, m.JWKSURI},
+		{metadataPAREndpoint, m.PushedAuthorizationRequestEndpoint},
+	}
 }
 
 func (m Metadata) checkOperationURLs(allowLoopback bool) error {
-	return checkMetadataURLs(allowLoopback,
-		metadataURL{metadataDeviceAuthorizationEndpoint, m.DeviceAuthorizationEndpoint},
-		metadataURL{metadataRevocationEndpoint, m.RevocationEndpoint},
-		metadataURL{metadataIntrospectionEndpoint, m.IntrospectionEndpoint},
-		metadataURL{metadataEndSessionEndpoint, m.EndSessionEndpoint},
-		metadataURL{metadataCheckSessionIframe, m.CheckSessionIframe},
-	)
+	return checkMetadataURLs(allowLoopback, m.operationURLs()...)
+}
+
+func (m Metadata) operationURLs() []metadataURL {
+	return []metadataURL{
+		{metadataDeviceAuthorizationEndpoint, m.DeviceAuthorizationEndpoint},
+		{metadataRevocationEndpoint, m.RevocationEndpoint},
+		{metadataIntrospectionEndpoint, m.IntrospectionEndpoint},
+		{metadataEndSessionEndpoint, m.EndSessionEndpoint},
+		{metadataCheckSessionIframe, m.CheckSessionIframe},
+	}
 }
 
 func checkMetadataURLs(allowLoopback bool, urls ...metadataURL) error {

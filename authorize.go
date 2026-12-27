@@ -190,6 +190,10 @@ func checkAuthorize(resolved *resolvedMetadata, options *authorizeOptions, pushe
 }
 
 func (c *Client) checkProtections(resolved *resolvedMetadata, options *authorizeOptions) error {
+	if err := c.checkFAPIRequest(options); err != nil {
+		return err
+	}
+
 	if resolved.tokenAuthErr != nil {
 		return resolved.tokenAuthErr
 	}

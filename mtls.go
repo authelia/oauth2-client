@@ -157,17 +157,25 @@ type EndpointAliases struct {
 }
 
 func (a EndpointAliases) checkURLs(allowLoopback bool) error {
-	return checkMetadataURLs(allowLoopback,
-		metadataURL{metadataMTLSEndpointAliases + "." + metadataTokenEndpoint, a.TokenEndpoint},
-		metadataURL{metadataMTLSEndpointAliases + "." + metadataUserInfoEndpoint, a.UserInfoEndpoint},
-		metadataURL{metadataMTLSEndpointAliases + "." + metadataPAREndpoint, a.PushedAuthorizationRequestEndpoint},
-	)
+	return checkMetadataURLs(allowLoopback, a.urls()...)
+}
+
+func (a EndpointAliases) urls() []metadataURL {
+	return []metadataURL{
+		{metadataMTLSEndpointAliases + "." + metadataTokenEndpoint, a.TokenEndpoint},
+		{metadataMTLSEndpointAliases + "." + metadataUserInfoEndpoint, a.UserInfoEndpoint},
+		{metadataMTLSEndpointAliases + "." + metadataPAREndpoint, a.PushedAuthorizationRequestEndpoint},
+	}
 }
 
 func (a EndpointAliases) checkOperationURLs(allowLoopback bool) error {
-	return checkMetadataURLs(allowLoopback,
-		metadataURL{metadataMTLSEndpointAliases + "." + metadataDeviceAuthorizationEndpoint, a.DeviceAuthorizationEndpoint},
-		metadataURL{metadataMTLSEndpointAliases + "." + metadataRevocationEndpoint, a.RevocationEndpoint},
-		metadataURL{metadataMTLSEndpointAliases + "." + metadataIntrospectionEndpoint, a.IntrospectionEndpoint},
-	)
+	return checkMetadataURLs(allowLoopback, a.operationURLs()...)
+}
+
+func (a EndpointAliases) operationURLs() []metadataURL {
+	return []metadataURL{
+		{metadataMTLSEndpointAliases + "." + metadataDeviceAuthorizationEndpoint, a.DeviceAuthorizationEndpoint},
+		{metadataMTLSEndpointAliases + "." + metadataRevocationEndpoint, a.RevocationEndpoint},
+		{metadataMTLSEndpointAliases + "." + metadataIntrospectionEndpoint, a.IntrospectionEndpoint},
+	}
 }

@@ -247,7 +247,7 @@ func (c *Client) newLoginKey(ctx context.Context, resolved *resolvedMetadata) (*
 		return nil, err
 	}
 
-	return supportedKey(resolved, key)
+	return c.supportedKey(resolved, key)
 }
 
 func (c *Client) storedKey(ctx context.Context, resolved *resolvedMetadata, thumbprint string) (*DPoPKey, error) {
@@ -260,7 +260,7 @@ func (c *Client) storedKey(ctx context.Context, resolved *resolvedMetadata, thum
 		return nil, err
 	}
 
-	return supportedKey(resolved, key)
+	return c.supportedKey(resolved, key)
 }
 
 func (c *Client) checkDPoPConfigured(thumbprint string) error {
@@ -271,7 +271,11 @@ func (c *Client) checkDPoPConfigured(thumbprint string) error {
 	return noDPoPKeys(settingConfigDPoP)
 }
 
-func supportedKey(resolved *resolvedMetadata, key *DPoPKey) (*DPoPKey, error) {
+func (c *Client) supportedKey(resolved *resolvedMetadata, key *DPoPKey) (*DPoPKey, error) {
+	if err := c.checkFAPIKey(key); err != nil {
+		return nil, err
+	}
+
 	if !advertises(resolved.metadata.DPoPSigningAlgValuesSupported, string(key.material.alg)) {
 		return nil, fmt.Errorf("%w: the dpop signing algorithm is not advertised", ErrMetadataUnsupported)
 	}

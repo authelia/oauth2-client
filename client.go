@@ -323,7 +323,7 @@ type Config struct {
 	AllowUnboundTokens bool
 
 	// PermittedSigningAlgs are the algorithms which may be selected from the metadata, for ID Tokens and authorization
-	// responses. The default is every supported algorithm.
+	// responses. The default is every supported algorithm, or those of the profile with RequireFAPI2.
 	PermittedSigningAlgs []SigningAlg
 
 	// Keys provides the keys of the authorization server: those which verify its signatures and, when request objects are
@@ -352,6 +352,12 @@ type Config struct {
 	// Leeway is the clock difference which is tolerated. The default, for zero, is 1 minute. A negative leeway is zero:
 	// no difference is tolerated.
 	Leeway time.Duration
+
+	// RequireFAPI2 refuses what does not meet the FAPI 2.0 Security Profile. [NewClient] then returns [ErrConfigInvalid] with
+	// every setting which is wrong, and [Client.Authorize] and [Client.Password] return [ErrOptionInvalid] for what the
+	// profile does not allow. PermittedSigningAlgs are those of the profile by default. The section "FAPI 2.0" of the package
+	// documentation has the settings, and what this cannot check.
+	RequireFAPI2 bool
 
 	// AllowInsecureLoopback permits 'http' URLs whose host is a loopback address, for development and tests.
 	AllowInsecureLoopback bool
@@ -439,6 +445,10 @@ func withDefaults(config Config) Config {
 
 	if len(config.PermittedSigningAlgs) == 0 {
 		config.PermittedSigningAlgs = supportedSigningAlgs
+
+		if config.RequireFAPI2 {
+			config.PermittedSigningAlgs = fapiSigningAlgs
+		}
 	}
 
 	config.PermittedSigningAlgs = slices.Clone(config.PermittedSigningAlgs)
@@ -500,7 +510,7 @@ func validateConfig(config Config) error {
 		return err
 	}
 
-	if err := validateEncryption(config); err != nil {
+	if err := cmp.Or(validateEncryption(config), validateFAPI(config)); err != nil {
 		return err
 	}
 

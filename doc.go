@@ -555,8 +555,8 @@
 //
 // # FAPI 2.0
 //
-// A client which must follow the FAPI 2.0 Security Profile needs these settings. Nothing checks them together: one which
-// is missing is not reported.
+// A client which must follow the FAPI 2.0 Security Profile needs these settings. With [Config.RequireFAPI2] one which is
+// missing is refused, and without it nothing reports that.
 //
 //   - Config.Auth is [PrivateKeyJWT], without [WithTokenEndpointAudience], [TLSClientAuth] or [SelfSignedTLSClientAuth]
 //     (Section 5.3.3.1). [Client.Password] is not used.
@@ -566,12 +566,21 @@
 //     5.3.2.2).
 //   - Config.RequirePAR is set (Section 5.3.3.2). PKCE with 'S256' is always used.
 //   - Config.RequireIssuerParameter is set, or Config.ResponseMode is a signed one (Section 5.3.3.2).
-//   - Every signature is of 'PS256', 'ES256' or 'EdDSA', and an RSA key has at least 2048 bits (Section 5.4.1). By
-//     default 'RS256' is allowed and preferred, so Config.PermittedSigningAlgs must have only those three. It is for
+//   - Every signature is of 'PS256', 'ES256' or 'EdDSA' (Section 5.4.1). By default 'RS256' is allowed and preferred, so
+//     Config.PermittedSigningAlgs must have only those three, which are its default with Config.RequireFAPI2. It is for
 //     what is selected from the metadata: an algorithm which is given is not checked against it, which are those of
 //     [PrivateKeyJWT], [NewDPoPKey] and [NewRequestObjects] and the fields of the Config such as IDTokenSigningAlg,
 //     UserInfoSigningAlg and IntrospectionSigningAlg. Config.IDTokenMAC is not used.
 //   - The metadata is that of the discovery document, so Config.Metadata is not used to replace an endpoint (Section
+//     5.3.3.1).
+//
+// Config.RequireFAPI2 cannot check these:
+//
+//   - Config.Keys, which must provide the keys of the discovered 'jwks_uri', and the [ClientAuth] of a caller, of which only
+//     the method and algorithm are known.
+//   - A [NewHTTPClient] and its [WithDPoPKeys], as it has no Config.
+//   - Config.AllowInsecureLoopback, which is for tests, must not be set in production, as each URL must use TLS.
+//   - What the application does: it starts a login only when the end user wants one, and is no open redirector (Section
 //     5.3.3.1).
 //
 // FAPI 2.0 Message Signing adds these, each for a client which needs that part of it:

@@ -477,6 +477,10 @@ var supportedSigningAlgs = []SigningAlg{
 	SigningAlgMLDSA44, SigningAlgMLDSA65, SigningAlgMLDSA87,
 }
 
+var fapiSigningAlgs = []SigningAlg{SigningAlgPS256, SigningAlgES256, SigningAlgEdDSA, SigningAlgEd25519}
+
+var fapiAuthMethods = []string{methodPrivateKeyJWT, methodTLSClientAuth, methodSelfSignedTLSClientAuth}
+
 var hmacSigningAlgs = []SigningAlg{SigningAlgHS256, SigningAlgHS384, SigningAlgHS512}
 
 var hmacSecretBytes = map[SigningAlg]int{SigningAlgHS256: 32, SigningAlgHS384: 48, SigningAlgHS512: 64}
