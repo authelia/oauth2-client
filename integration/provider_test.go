@@ -153,6 +153,10 @@ func signingKeys(public crypto.PublicKey) *jose.JSONWebKeySet {
 	return &jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: public, KeyID: clientSigningKeyID, Algorithm: algES256, Use: "sig"}}}
 }
 
+func privateKeySet(key *rsa.PrivateKey) *jose.JSONWebKeySet {
+	return &jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: key, KeyID: "server-sig", Algorithm: algRS256, Use: "sig"}}}
+}
+
 func encryptionKeys(key any, alg string) *jose.JSONWebKeySet {
 	return &jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: key, KeyID: clientEncryptionKeyID, Algorithm: alg, Use: "enc"}}}
 }
