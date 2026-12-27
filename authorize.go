@@ -155,7 +155,7 @@ func (c *Client) loginState(ctx context.Context, resolved *resolvedMetadata, red
 		}
 	}
 
-	issuerRequired := !c.config.AllowMissingIssuerParameter || isTrue(resolved.metadata.AuthorizationResponseIssParameterSupported)
+	issuerRequired := c.requiresIssuer() || isTrue(resolved.metadata.AuthorizationResponseIssParameterSupported)
 
 	state, err := c.newState(redirectURI, options, issuerRequired, key)
 
@@ -195,6 +195,10 @@ func checkAuthorize(resolved *resolvedMetadata, options *authorizeOptions, pushe
 func (c *Client) checkProtections(resolved *resolvedMetadata, options *authorizeOptions) error {
 	if err := c.checkFAPIRequest(options); err != nil {
 		return err
+	}
+
+	if c.config.SharedRedirectURI && !checksIssuer(c.config, options.responseMode) {
+		return fmt.Errorf("%w: Config.SharedRedirectURI needs a signed response mode with Config.AllowMissingIssuerParameter", ErrOptionInvalid)
 	}
 
 	if resolved.tokenAuthErr != nil {

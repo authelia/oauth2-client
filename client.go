@@ -228,11 +228,16 @@ type Config struct {
 	// is a signed one, whose response always names its issuer. A server whose metadata says that it sends the parameter
 	// must always do so, and one which names another issuer is always refused.
 	//
-	// Clients for different issuers must not share a redirect URI when this is set for one of them without a signed
-	// ResponseMode. Each issuer then needs its own, and the caller must check that the response arrived at the one in
+	// Each issuer then needs a redirect URI of its own, and the caller must check that the response arrived at the one in
 	// State.RedirectURI before it calls Callback, or choose the client which reads the response by the URI at which it
-	// arrived.
+	// arrived. See SharedRedirectURI for clients which share one.
 	AllowMissingIssuerParameter bool
+
+	// SharedRedirectURI says that clients for other issuers use the same redirect URI, so that a response must name its
+	// issuer. NewClient then refuses AllowMissingIssuerParameter with [ErrConfigInvalid], unless ResponseMode is a signed
+	// one, and [Client.Authorize] refuses a request for a response which is not signed with [ErrOptionInvalid]. The library
+	// cannot see that a redirect URI is shared, so set it for each client which does.
+	SharedRedirectURI bool
 
 	// IDTokenSigningAlg is the algorithm which must sign ID Tokens and Logout Tokens with a key of the authorization
 	// server. When empty it is selected from the metadata. For the client secret set IDTokenMAC instead.
@@ -403,7 +408,7 @@ type Config struct {
 }
 
 // Client is an OAuth 2.0 client and OpenID Connect relying party of one authorization server. It is safe for concurrent
-// use.
+// use. An application which has several can find the one to use with [Clients].
 type Client struct {
 	config Config
 	http   httpClients
@@ -537,6 +542,9 @@ func validateConfig(config Config) error {
 		return fmt.Errorf("%w: the discovery mode is unknown", ErrConfigInvalid)
 	case !config.ResponseMode.supported():
 		return fmt.Errorf("%w: the response mode is unknown", ErrConfigInvalid)
+	// ASVS v5.0.0-10.2.2: a response at a shared redirect URI must name its issuer, against a mix-up attack.
+	case config.SharedRedirectURI && !checksIssuer(config, config.ResponseMode):
+		return fmt.Errorf("%w: Config.SharedRedirectURI needs a signed response mode with Config.AllowMissingIssuerParameter", ErrConfigInvalid)
 	case config.RequestObjects != nil && config.RequestObjects.signer == nil:
 		return fmt.Errorf("%w: the request objects were not made by NewRequestObjects", ErrConfigInvalid)
 	}

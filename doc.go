@@ -234,8 +234,8 @@
 // endpoint.
 //
 // An application with several clients can give each a back-channel logout URI of its own, which a client with
-// Config.IDTokenEncryption needs. When they share one, [UnverifiedLogoutTokenTarget] says which client a token claims to be
-// for. That is not trusted until BackChannelLogout of that client has verified it.
+// Config.IDTokenEncryption needs. When they share one, [Clients.BackChannelLogout] chooses the client by what the token
+// claims, and that client verifies it. [UnverifiedLogoutTokenTarget] is for an application which chooses by itself.
 //
 // # Being signed out in the browser
 //
@@ -599,13 +599,18 @@
 // another, the mix-up attack of RFC 9700 Section 4.4. The library cannot see which URI received a response, so the caller
 // must do one of these:
 //
-//   - leave Config.AllowMissingIssuerParameter unset, so that each response must name its issuer as RFC 9207 describes,
-//     which each server must support;
+//   - set Config.SharedRedirectURI and leave Config.AllowMissingIssuerParameter unset, so that each response must name its
+//     issuer as RFC 9207 describes, which each server must support;
 //   - use a signed response mode, Config.ResponseMode, whose response always names its issuer, which is checked. It only
-//     protects when every client which shares the redirect URI uses one; or
+//     protects when every client which shares the redirect URI uses one. Set Config.SharedRedirectURI too; or
 //   - use a redirect URI for each issuer, and check that the response arrived at the one in State.RedirectURI before it
 //     calls [Client.Callback], as RFC 9700 Section 4.4.2 describes. With [Client.ReadCallback], choose the client by the
 //     URI at which the response arrived: Exchange then refuses a State of another client or issuer.
+//
+// [Clients] can choose the client, and is optional. [NewClients] takes the ones which the application has made.
+// [Clients.ForState] returns the client which began a login, by the [State] which the application bound to the browser,
+// [Clients.Get] the one of a stored [Result] or [LogoutState], and [Clients.BackChannelLogout] validates a Logout Token at
+// a URI which they share.
 //
 // # Refreshing tokens
 //

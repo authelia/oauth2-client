@@ -31,7 +31,7 @@ type callbackOptions struct{}
 //
 // The caller must have got the state from where it bound it to the browser, and must delete it before this call, as
 // nothing here prevents it from being used again. When clients for several issuers share a redirect URI,
-// [Config.AllowMissingIssuerParameter] must not be set, unless each of them uses a signed response mode.
+// [Config.SharedRedirectURI] must be set, and [Clients.ForState] finds the client of the state.
 //
 // The response mode of the state decides what is accepted, not the configuration. In a signed mode, [ResponseModeJWT],
 // [ResponseModeQueryJWT] or [ResponseModeFormPostJWT], only the 'response' parameter is read: the others are ignored,
@@ -271,6 +271,10 @@ func (c *Client) checkState(state State) error {
 	return fmt.Errorf("%w: %s", ErrStateInvalid, reason)
 }
 
+func (c *Client) requiresIssuer() bool {
+	return !c.config.AllowMissingIssuerParameter || c.config.SharedRedirectURI
+}
+
 func checkSingleParameters(parameters url.Values) error {
 	// ASVS v5.0.0-15.3.7: a repeated parameter is refused, and not chosen from.
 	for _, name := range singleParameters {
@@ -295,7 +299,7 @@ func (c *Client) checkResponse(state State, parameters url.Values) (answer autho
 	// RFC 9207 Section 2.4 applies this to error responses too.
 	// ASVS v5.0.0-10.2.2: the 'iss' parameter is required by default and always checked, against a mix-up attack.
 	switch issuer := parameters.Get(paramIssuer); {
-	case issuer == "" && (state.IssuerRequired || !c.config.AllowMissingIssuerParameter):
+	case issuer == "" && (state.IssuerRequired || c.requiresIssuer()):
 		return answer, ErrIssuerMissing
 	case issuer != "" && issuer != c.config.Issuer:
 		return answer, ErrIssuerMismatch
