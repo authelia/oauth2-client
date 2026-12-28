@@ -65,26 +65,16 @@ server which does not use `net/http`, such as fasthttp, `ReadCallbackValues` tak
 
 ## Documentation
 
-The official documentation of this library is its
-[Go package documentation](https://pkg.go.dev/authelia.com/client/oauth2). This README is only an overview. The package
-documentation says what the application must do to use the library safely, so read it first. It is written in the source,
-mostly in [doc.go](doc.go), and `go doc -all authelia.com/client/oauth2` prints that of the version which a project uses.
+The official documentation of this library is its [Go package
+documentation](https://pkg.go.dev/authelia.com/client/oauth2). This README is only an overview. The package
+documentation says what the application must do to use the library safely, so read it first. It is written in the
+source, mostly in [doc.go](doc.go), and `go doc -all authelia.com/client/oauth2` prints that of the version which a
+project uses.
 
-### Finding where a requirement is met
-
-To assist an audit, the code has a comment at the lines which meet a requirement of the OWASP Application Security
-Verification Standard (ASVS) 5.0.0, or of the OAuth 2.0, OAuth 2.1, and OpenID Connect specifications. Each has the full
-identifier of the requirement, or the full name of the specification and the exact section, so in a clone of this
-repository one search finds every such comment:
-
-```shell
-grep -rnwF --include='*.go' 'ASVS v5.0.0-10.2.1' .
-grep -rnwF --include='*.go' 'OpenID Connect Core 1.0 Section 3.1.3.7' .
-grep -rnwF --include='*.go' 'OAuth 2.1 Section 4.1.3' .
-```
-
-The sections "OWASP ASVS" and "Specifications" of the package documentation have the findings of these reviews, and what
-is left for the application to do. The reviews were by the project, and are not a certification.
+The code has a comment at the lines which meet a requirement of the OWASP Application Security Verification Standard
+(ASVS) or of the specifications. [Finding where a requirement is
+met](https://pkg.go.dev/authelia.com/client/oauth2#hdr-Finding_where_a_requirement_is_met) says how to search for them,
+to assist an audit.
 
 ### Examples
 
@@ -112,17 +102,23 @@ The complete [examples](example_test.go) are:
 | `Example_frontChannelLogout`      | A logout which the server reports through the browser                      |
 | `Example_sessionManagement`       | A page which notices a logout at the server                                |
 
+## Interoperability
+
+The library is tested with the [OAuth 2.0 Framework](https://github.com/authelia/oauth2-provider), and with the relying
+party plans of the OpenID Foundation conformance suite. That is not a certification. The
+[interoperability documentation](test/interop/README.md) has what is tested, and the settings which it needs.
+
 ## Go Version Support Policy
 
-This library officially supports only the latest minor version of go, which is currently **go 1.27**. Older versions of
-go are not supported and are not tested. This rule applies at the time of a published release.
+This library officially supports only the latest minor version of go. Older versions of go are not supported and are not
+tested. This rule applies at the time of a published release.
 
 This library is intended to be used with [Go Toolchains](https://go.dev/doc/toolchain) as indicated by the `toolchain`
-directive in the `go.mod`.
+directive in the `go.mod`. Go's own [compatibility promise](https://go.dev/doc/go1compat) usually makes upgrading the
+toolchain painless.
 
 This library handles a critical element of security in dependent projects, so we prefer security over backwards
-compatibility wherever the two conflict. Go's own compatibility guarantees usually make upgrading the toolchain
-painless.
+compatibility wherever the two conflict.
 
 ## Feature Support
 
@@ -219,6 +215,13 @@ Through [JOSE for Go](https://github.com/authelia/jose-provider).
 | [OpenID Federation 1.0](https://openid.net/specs/openid-federation-1_0.html)                                                                                            |   ❌   |       |                                                   |
 | [OpenID for Verifiable Credential Issuance 1.0](https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html)                                              |   ❌   |       |                                                   |
 | [OpenID for Verifiable Presentations 1.0](https://openid.net/specs/openid-4-verifiable-presentations-1_0.html)                                                          |   ❌   |       |                                                   |
+
+## Development
+
+- `scripts/lint.sh` runs the linters.
+- `test/interop/run.sh` runs the [interoperability tests](test/interop/README.md) with the OAuth 2.0 Framework.
+- `test/interop/conformance/run.sh` runs the [conformance suite](test/interop/conformance/README.md), which needs Linux,
+  Docker and Chromium.
 
 ## License
 
