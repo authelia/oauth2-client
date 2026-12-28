@@ -695,6 +695,7 @@
 //   - AllowUntypedLogoutTokens, when a Logout Token does not have the type 'logout+jwt'.
 //   - AllowIgnoredLoginPrompt, when the server sends an 'auth_time' from before a login which [PromptLogin] asked for.
 //   - AllowInvalidAuthTime, when the 'auth_time' of an ID Token is not a number or is in the future.
+//   - TokenAgeLimit, longer than its default, when the server sends an ID Token or Logout Token long after it was issued.
 //   - AllowIncompleteUserInfo, when a signed UserInfo response has no 'iss' or 'aud' claim.
 //   - AllowMissingTokenType, when a token response has no 'token_type'.
 //   - AllowUngrantedScopes, when a token response names fewer scopes than were granted, as that of Microsoft Entra ID can.

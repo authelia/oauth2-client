@@ -153,7 +153,8 @@ func (o IDTokenOptions) GoString() string {
 // empty Nonce without SkipNonce is [ErrOptionInvalid].
 //
 // An 'auth_time' which is not a number or is in the future is refused, also when nothing requires the claim, unless
-// [Config.AllowInvalidAuthTime] is set.
+// [Config.AllowInvalidAuthTime] is set. A token which was issued longer ago than [Config.TokenAgeLimit] is refused, also
+// when it has not expired.
 func (c *Client) ValidateIDToken(ctx context.Context, raw string, opts IDTokenOptions) (*IDToken, error) {
 	return c.validateIDToken(ctx, raw, opts, nil)
 }
@@ -268,7 +269,7 @@ func (c *Client) checkClaims(claims Claims, alg SigningAlg, opts IDTokenOptions)
 			return checkAudience(claims, c.config.ClientID, c.config.TrustedAudiences, c.config.IDTokenEncryption.Alg != "")
 		},
 		// ASVS v5.0.0-9.2.1: 'exp' and 'nbf' are enforced.
-		func() error { return checkLifetime(claims, now, c.config.Leeway) },
+		func() error { return c.checkLifetime(claims, now) },
 		// ASVS v5.0.0-10.5.1: the 'nonce' must be that of the request.
 		func() error { return cmp.Or(checkNonce(claims, opts.Nonce), checkUnaskedNonce(claims, opts.noNonce)) },
 		func() error {
@@ -369,13 +370,21 @@ func checkTrustedAudience(claims Claims, clientID string, trusted []string, encr
 	return nil
 }
 
-func checkLifetime(claims Claims, now time.Time, leeway time.Duration) error {
+func (c *Client) checkLifetime(claims Claims, now time.Time) error {
+	leeway, limit := c.config.Leeway, c.config.TokenAgeLimit
+
 	if err := checkExpiry(claims, now, leeway); err != nil {
 		return err
 	}
 
-	if _, err := checkIssuedAt(claims, now, leeway); err != nil {
+	issued, err := checkIssuedAt(claims, now, leeway)
+
+	switch {
+	case err != nil:
 		return err
+	// OpenID Connect Core 1.0 Section 3.1.3.7: a token which was issued too far away from the current time is refused.
+	case limit >= 0 && issued.Before(now.Add(-limit).Add(-leeway)):
+		return claimError(claimIssuedAt, "is too long ago")
 	}
 
 	return checkNotBefore(claims, now, leeway)

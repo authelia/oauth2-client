@@ -368,6 +368,7 @@ const (
 
 	defaultStateLifetime = 10 * time.Minute
 	defaultLeeway        = time.Minute
+	defaultTokenAgeLimit = 10 * time.Minute
 
 	defaultDeviceInterval = 5
 

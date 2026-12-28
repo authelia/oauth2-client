@@ -419,6 +419,13 @@ type Config struct {
 	// no difference is tolerated.
 	Leeway time.Duration
 
+	// TokenAgeLimit is how long ago an ID Token or a Logout Token may have been issued, by its 'iat' claim, when it is
+	// validated. The Leeway is added. An older one is [ErrClaimInvalid], also when it has not expired. The default, for zero,
+	// is 10 minutes, as OpenID Connect Core 1.0 Section 3.1.3.7 leaves the range to the client. Set a longer one for a server
+	// which sends a token some time after it was issued, such as one whose refresh response repeats the first ID Token, or
+	// to validate a stored token with [Client.ValidateIDToken]. A negative limit is none, and then only 'exp' ends a token.
+	TokenAgeLimit time.Duration
+
 	// RequireFAPI2 refuses what does not meet the FAPI 2.0 Security Profile. [NewClient] then returns [ErrConfigInvalid] with
 	// every setting which is wrong, and [Client.Authorize] and [Client.Password] return [ErrOptionInvalid] for what the
 	// profile does not allow. PermittedSigningAlgs are those of the profile by default. The section "FAPI 2.0" of the package
@@ -542,6 +549,10 @@ func withDefaults(config Config) Config {
 
 	if config.Leeway == 0 {
 		config.Leeway = defaultLeeway
+	}
+
+	if config.TokenAgeLimit == 0 {
+		config.TokenAgeLimit = defaultTokenAgeLimit
 	}
 
 	config.Leeway = max(config.Leeway, 0)

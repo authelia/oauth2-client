@@ -281,6 +281,9 @@ func TestBackChannelLogout(t *testing.T) {
 		{name: "ShouldRefuseANullIssuedAt", claims: claim(claimIssuedAt, jsonNull), err: ErrClaimInvalid},
 		{name: "ShouldRefuseAnIssuedAtOfAWrongType", claims: claim(claimIssuedAt, "0"), err: ErrClaimInvalid},
 		{name: "ShouldRefuseAnIssuedAtInTheFuture", claims: claim(claimIssuedAt, now+61), err: ErrClaimInvalid},
+		{name: "ShouldAcceptAnIssuedAtOfTheAgeLimit", claims: claim(claimIssuedAt, now-660)},
+		{name: "ShouldRefuseAnIssuedAtBeforeTheAgeLimit", claims: claim(claimIssuedAt, now-661), err: ErrClaimInvalid},
+		{name: "ShouldAcceptAnOldIssuedAtWithoutAnAgeLimit", claims: claim(claimIssuedAt, now-661), configure: func(c *Config) { c.TokenAgeLimit = -1 }},
 		{name: "ShouldAcceptAPassedNotBefore", claims: claim(claimNotBefore, now)},
 		{name: "ShouldRefuseANullNotBefore", claims: claim(claimNotBefore, jsonNull), err: ErrClaimInvalid},
 		{name: "ShouldRefuseANotBeforeOfAWrongType", claims: claim(claimNotBefore, "0"), err: ErrClaimInvalid},
@@ -308,9 +311,9 @@ func TestBackChannelLogout(t *testing.T) {
 		{name: "ShouldRefuseAnEmptyNonce", claims: claim(claimNonce, ""), err: ErrClaimInvalid},
 		{name: "ShouldRefuseANullNonce", claims: claim(claimNonce, jsonNull), err: ErrClaimInvalid},
 
-		{name: "ShouldRefuseAnIDToken", payload: `{"iss":"https://idp.example.com","sub":"secret-subject","aud":"client","exp":4102444800,"iat":0,"nonce":"secret-nonce"}`, err: ErrClaimInvalid},
-		{name: "ShouldRefuseAnIDTokenWithASession", payload: `{"iss":"https://idp.example.com","sub":"secret-subject","sid":"secret-session","aud":"client","exp":4102444800,"iat":0,"nonce":"secret-nonce"}`, err: ErrClaimInvalid},
-		{name: "ShouldRefuseAnIDTokenWithASessionAndNoNonce", typ: "JWT", configure: func(c *Config) { c.AllowUntypedLogoutTokens = true }, payload: `{"iss":"https://idp.example.com","sub":"secret-subject","sid":"secret-session","aud":"client","exp":4102444800,"iat":0,"jti":"secret-id"}`, err: ErrClaimInvalid},
+		{name: "ShouldRefuseAnIDToken", payload: `{"iss":"https://idp.example.com","sub":"secret-subject","aud":"client","exp":4102444800,"iat":1767323045,"nonce":"secret-nonce"}`, err: ErrClaimInvalid},
+		{name: "ShouldRefuseAnIDTokenWithASession", payload: `{"iss":"https://idp.example.com","sub":"secret-subject","sid":"secret-session","aud":"client","exp":4102444800,"iat":1767323045,"nonce":"secret-nonce"}`, err: ErrClaimInvalid},
+		{name: "ShouldRefuseAnIDTokenWithASessionAndNoNonce", typ: "JWT", configure: func(c *Config) { c.AllowUntypedLogoutTokens = true }, payload: `{"iss":"https://idp.example.com","sub":"secret-subject","sid":"secret-session","aud":"client","exp":4102444800,"iat":1767323045,"jti":"secret-id"}`, err: ErrClaimInvalid},
 		{name: "ShouldRefuseASignedAuthorizationResponse", payload: `{"iss":"https://idp.example.com","aud":"client","exp":4102444800,"code":"secret-code","state":"secret-state"}`, err: ErrClaimInvalid},
 
 		{name: "ShouldRefuseARepeatedID", payload: payload(nil, `,"jti":"secret-other"}`), err: ErrClaimInvalid},

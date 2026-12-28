@@ -364,6 +364,48 @@ func TestAccessTokenHash(t *testing.T) {
 	})
 }
 
+func TestValidateIDTokenAgeLimit(t *testing.T) {
+	keys := newTestKeys(t)
+
+	testCases := []struct {
+		name     string
+		limit    time.Duration
+		leeway   time.Duration
+		have     time.Duration
+		expected bool
+	}{
+		{name: "ShouldAcceptTheDefaultLimit", have: 11 * time.Minute, expected: true},
+		{name: "ShouldRefuseMoreThanTheDefaultLimit", have: 11*time.Minute + time.Second},
+		{name: "ShouldAcceptTheDefaultLimitWithoutLeeway", leeway: -1, have: 10 * time.Minute, expected: true},
+		{name: "ShouldRefuseMoreThanTheDefaultLimitWithoutLeeway", leeway: -1, have: 10*time.Minute + time.Second},
+		{name: "ShouldAcceptAShorterLimit", limit: time.Minute, have: 2 * time.Minute, expected: true},
+		{name: "ShouldRefuseMoreThanAShorterLimit", limit: time.Minute, have: 2*time.Minute + time.Second},
+		{name: "ShouldAcceptALongerLimit", limit: time.Hour, have: 61 * time.Minute, expected: true},
+		{name: "ShouldRefuseMoreThanALongerLimit", limit: time.Hour, have: 61*time.Minute + time.Second},
+		{name: "ShouldAcceptTheLongestLimit", limit: math.MaxInt64, have: 1000 * time.Hour, expected: true},
+		{name: "ShouldAcceptAnyAgeWithoutALimit", limit: -1, have: 1000 * time.Hour, expected: true},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			client := newIDTokenClient(t, keys, func(c *Config) { c.TokenAgeLimit, c.Leeway = tc.limit, tc.leeway })
+			raw := signIDToken(t, keys.rsa, algRS256, testClaims(map[string]any{claimIssuedAt: testNow.Add(-tc.have).Unix()}))
+
+			token, err := client.ValidateIDToken(t.Context(), raw, IDTokenOptions{Nonce: testNonce})
+			if tc.expected {
+				require.NoError(t, err)
+				assert.NotNil(t, token)
+
+				return
+			}
+
+			require.ErrorIs(t, err, ErrClaimInvalid)
+			assert.ErrorContains(t, err, "'iat' claim is too long ago")
+			assert.Nil(t, token)
+		})
+	}
+}
+
 func TestIDTokenShouldRedact(t *testing.T) {
 	const raw = "header.payload.signature"
 
@@ -525,7 +567,7 @@ func FuzzValidateIDToken(f *testing.F) {
 		c.Keys = StaticKeys(&jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: keys.ecdsa.Public()}}})
 	})
 
-	claims := []byte(`{"iss":"https://idp.example.com","sub":"john","aud":"client","exp":4102444800,"iat":0,"nonce":"n-0S6_WzA2Mj"}`)
+	claims := []byte(`{"iss":"https://idp.example.com","sub":"john","aud":"client","exp":4102444800,"iat":1767323045,"nonce":"n-0S6_WzA2Mj"}`)
 
 	for _, seed := range []string{
 		"", ".", "..", "a.b.c", "eyJhbGciOiJub25lIn0.e30.", `{"payload":"e30","signatures":[]}`,
