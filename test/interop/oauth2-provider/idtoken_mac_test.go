@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-package integration_test
+package provider_test
 
 import (
 	"net/http"
@@ -12,9 +12,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	rp "authelia.com/client/oauth2"
+
+	"authelia.com/client/oauth2/test/interop/internal/interop"
 )
 
 func TestIDTokenMAC(t *testing.T) {
+	interop.SkipShort(t)
+
 	for _, alg := range []string{algHS256, algHS384, algHS512} {
 		t.Run("ShouldSignInAndRefreshWith"+alg, func(t *testing.T) {
 			p, secret := newMACProvider(t, alg, "")
@@ -36,7 +40,7 @@ func TestIDTokenMAC(t *testing.T) {
 	})
 
 	t.Run("ShouldSignInWithAnEncryptedToken", func(t *testing.T) {
-		secret := randomSecret(t)
+		secret := interop.RandomSecret(t)
 
 		registration, encrypted, _ := encryptedRegistration(t, secret)
 		registration.IDTokenSignedResponseAlg = algHS256
@@ -74,20 +78,20 @@ func TestIDTokenMAC(t *testing.T) {
 		a := newApplication(t, p, newClient(t, p, rp.ClientSecretBasic(secret), withMAC(t, secret, algHS256)), applicationOptions{})
 
 		leaving := a.signIn(t, p)
-		require.Len(t, a.open(), 1)
+		require.Len(t, a.sessions.IDs(), 1)
 
 		logoutAtProvider(t, a, leaving)
 
 		token := requireDeliveries(t, a, http.StatusOK)
 		assert.Equal(t, algHS256, jwtPart(t, token, 0)["alg"])
-		assert.Empty(t, a.open())
+		assert.Empty(t, a.sessions.IDs())
 	})
 }
 
 func newMACProvider(t *testing.T, alg, responseType string) (*testProvider, string) {
 	t.Helper()
 
-	secret := randomSecret(t) + randomSecret(t)
+	secret := interop.RandomSecret(t) + interop.RandomSecret(t)
 
 	registration := newRegistration(secret, methodClientSecretBasic)
 	registration.IDTokenSignedResponseAlg = alg

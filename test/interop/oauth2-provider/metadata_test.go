@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-package integration_test
+package provider_test
 
 import (
 	"net/http"
@@ -16,9 +16,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	rp "authelia.com/client/oauth2"
+
+	"authelia.com/client/oauth2/test/interop/internal/interop"
 )
 
 func TestMetadataWithResilient(t *testing.T) {
+	interop.SkipShort(t)
+
 	setup := func(t *testing.T, opts ...resilient.Option) (*metadataServer, *rp.Client) {
 		t.Helper()
 

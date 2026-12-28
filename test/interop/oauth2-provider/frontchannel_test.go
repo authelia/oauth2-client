@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-package integration_test
+package provider_test
 
 import (
 	"net/http"
@@ -12,9 +12,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"authelia.com/provider/oauth2"
+
+	"authelia.com/client/oauth2/test/interop/internal/interop"
 )
 
 func TestFrontChannelLogout(t *testing.T) {
+	interop.SkipShort(t)
+
 	testCases := []struct {
 		name            string
 		query           string
@@ -65,7 +69,7 @@ func TestFrontChannelLogout(t *testing.T) {
 				expected = expected[1:]
 			}
 
-			assert.ElementsMatch(t, expected, a.open())
+			assert.ElementsMatch(t, expected, a.sessions.IDs())
 		})
 	}
 }

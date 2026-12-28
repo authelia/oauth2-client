@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-package integration_test
+package provider_test
 
 import (
 	"context"
@@ -36,6 +36,8 @@ import (
 	"authelia.com/provider/oauth2/handler/openid"
 	"authelia.com/provider/oauth2/storage"
 	"authelia.com/provider/oauth2/token/jwt"
+
+	"authelia.com/client/oauth2/test/interop/internal/interop"
 )
 
 type registration = oauth2.DefaultRegisteredClient
@@ -120,17 +122,6 @@ func (r received) assertionAlg(t *testing.T) string {
 	return signed.Signatures[0].Protected.Algorithm
 }
 
-func randomSecret(t *testing.T) string {
-	t.Helper()
-
-	secret := make([]byte, 32)
-
-	_, err := rand.Read(secret)
-	require.NoError(t, err)
-
-	return base64.RawURLEncoding.EncodeToString(secret)
-}
-
 func newRSAKey(t *testing.T) *rsa.PrivateKey {
 	t.Helper()
 
@@ -151,10 +142,6 @@ func newECKey(t *testing.T) *ecdsa.PrivateKey {
 
 func signingKeys(public crypto.PublicKey) *jose.JSONWebKeySet {
 	return &jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: public, KeyID: clientSigningKeyID, Algorithm: algES256, Use: "sig"}}}
-}
-
-func privateKeySet(key *rsa.PrivateKey) *jose.JSONWebKeySet {
-	return &jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: key, KeyID: "server-sig", Algorithm: algRS256, Use: "sig"}}}
 }
 
 func encryptionKeys(key any, alg string) *jose.JSONWebKeySet {
@@ -330,7 +317,7 @@ func newProvider(t *testing.T, clients ...*registration) *testProvider {
 	t.Cleanup(p.server.Close)
 
 	p.config = &oauth2.Config{
-		GlobalSecret: []byte(randomSecret(t)),
+		GlobalSecret: []byte(interop.RandomSecret(t)),
 		Issuer:       p.server.URL,
 		EnforcePKCE:  true,
 

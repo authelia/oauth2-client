@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-package integration_test
+package provider_test
 
 import (
 	"context"
@@ -24,9 +24,13 @@ import (
 	"golang.org/x/net/html"
 
 	rp "authelia.com/client/oauth2"
+
+	"authelia.com/client/oauth2/test/interop/internal/interop"
 )
 
 func TestClientAuthentication(t *testing.T) {
+	interop.SkipShort(t)
+
 	type attempt struct {
 		method string
 		alg    string
@@ -52,7 +56,7 @@ func TestClientAuthentication(t *testing.T) {
 		{
 			name: "ShouldAuthenticateWithClientSecretBasic",
 			setup: func(t *testing.T) (*registration, rp.ClientAuth) {
-				secret := randomSecret(t)
+				secret := interop.RandomSecret(t)
 
 				return newRegistration(secret, methodClientSecretBasic), rp.ClientSecretBasic(secret)
 			},
@@ -61,7 +65,7 @@ func TestClientAuthentication(t *testing.T) {
 		{
 			name: "ShouldAuthenticateWithClientSecretPost",
 			setup: func(t *testing.T) (*registration, rp.ClientAuth) {
-				secret := randomSecret(t)
+				secret := interop.RandomSecret(t)
 
 				return newRegistration(secret, methodClientSecretPost), rp.ClientSecretPost(secret)
 			},
@@ -70,7 +74,7 @@ func TestClientAuthentication(t *testing.T) {
 		{
 			name: "ShouldAuthenticateWithClientSecretJWT",
 			setup: func(t *testing.T) (*registration, rp.ClientAuth) {
-				secret := randomSecret(t)
+				secret := interop.RandomSecret(t)
 
 				auth, err := rp.ClientSecretJWT(secret, algHS256)
 				require.NoError(t, err)
@@ -95,7 +99,7 @@ func TestClientAuthentication(t *testing.T) {
 		{
 			name: "ShouldTryBasicThenOnlyPostForAClientRegisteredForPost",
 			setup: func(t *testing.T) (*registration, rp.ClientAuth) {
-				secret := randomSecret(t)
+				secret := interop.RandomSecret(t)
 
 				return newRegistration(secret, methodClientSecretPost), rp.ClientSecretTryBoth(secret)
 			},
@@ -134,6 +138,8 @@ func TestClientAuthentication(t *testing.T) {
 }
 
 func TestPAR(t *testing.T) {
+	interop.SkipShort(t)
+
 	p, client := newBasicProvider(t)
 
 	request, err := client.Authorize(t.Context(), redirectURI, rp.WithPAR())
@@ -159,6 +165,8 @@ func TestPAR(t *testing.T) {
 }
 
 func TestFormPost(t *testing.T) {
+	interop.SkipShort(t)
+
 	p, client := newBasicProvider(t, func(config *rp.Config) { config.ResponseMode = rp.ResponseModeFormPost })
 
 	state, mode, parameters := authorize(t, p, client)
@@ -171,6 +179,8 @@ func TestFormPost(t *testing.T) {
 }
 
 func TestReadCallback(t *testing.T) {
+	interop.SkipShort(t)
+
 	for _, mode := range []rp.ResponseMode{rp.ResponseModeQuery, rp.ResponseModeFormPost} {
 		t.Run(string(mode), func(t *testing.T) {
 			p, client := newBasicProvider(t, func(config *rp.Config) { config.ResponseMode = mode })
@@ -195,6 +205,8 @@ func TestReadCallback(t *testing.T) {
 }
 
 func TestIssuerParameter(t *testing.T) {
+	interop.SkipShort(t)
+
 	testCases := []struct {
 		name      string
 		configure func(config *rp.Config)
@@ -267,6 +279,8 @@ func TestIssuerParameter(t *testing.T) {
 }
 
 func TestDisableNonce(t *testing.T) {
+	interop.SkipShort(t)
+
 	p, client := newBasicProvider(t, func(config *rp.Config) { config.DisableNonce = true })
 
 	request, err := client.Authorize(t.Context(), redirectURI)
@@ -284,6 +298,8 @@ func TestDisableNonce(t *testing.T) {
 }
 
 func TestResources(t *testing.T) {
+	interop.SkipShort(t)
+
 	t.Run("ShouldIssueATokenForTheResource", func(t *testing.T) {
 		p, client := newBasicProvider(t)
 
@@ -306,7 +322,7 @@ func TestResources(t *testing.T) {
 	t.Run("ShouldRefreshATokenForOneAudience", func(t *testing.T) {
 		const first, second = "first-api", "second-api"
 
-		secret := randomSecret(t)
+		secret := interop.RandomSecret(t)
 		registration := newRegistration(secret, methodClientSecretBasic)
 		registration.Audience = []string{first, second}
 
@@ -337,6 +353,8 @@ func TestResources(t *testing.T) {
 }
 
 func TestRefreshRotation(t *testing.T) {
+	interop.SkipShort(t)
+
 	p, client := newBasicProvider(t)
 
 	original := login(t, p, client)
@@ -379,6 +397,8 @@ func TestRefreshRotation(t *testing.T) {
 }
 
 func TestRefreshTokenExpiry(t *testing.T) {
+	interop.SkipShort(t)
+
 	const timeout, maximum = time.Hour, 90 * time.Minute
 
 	testCases := []struct {
@@ -429,6 +449,8 @@ func TestRefreshTokenExpiry(t *testing.T) {
 }
 
 func TestUserInfoShouldRequireAnAccessToken(t *testing.T) {
+	interop.SkipShort(t)
+
 	p, client := newBasicProvider(t)
 
 	result := login(t, p, client)
@@ -444,6 +466,8 @@ func TestUserInfoShouldRequireAnAccessToken(t *testing.T) {
 }
 
 func TestSignedUserInfo(t *testing.T) {
+	interop.SkipShort(t)
+
 	testCases := []struct {
 		name string
 		alg  string
@@ -469,7 +493,7 @@ func TestSignedUserInfo(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			secret := randomSecret(t)
+			secret := interop.RandomSecret(t)
 
 			registration := newRegistration(secret, methodClientSecretBasic)
 			registration.UserinfoSignedResponseAlg = tc.alg
@@ -526,7 +550,7 @@ func newClient(t *testing.T, p *testProvider, auth rp.ClientAuth, options ...fun
 func newBasicProvider(t *testing.T, options ...func(*rp.Config)) (*testProvider, *rp.Client) {
 	t.Helper()
 
-	secret := randomSecret(t)
+	secret := interop.RandomSecret(t)
 	p := newProvider(t, newRegistration(secret, methodClientSecretBasic))
 
 	return p, newClient(t, p, rp.ClientSecretBasic(secret), options...)

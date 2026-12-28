@@ -47,7 +47,7 @@
       "platformAutomerge": true
     },
     {
-      "description": "The integration module uses this module from its parent directory.",
+      "description": "The other modules use this module from its own directory.",
       "matchPackageNames": [
         "authelia.com/client/oauth2"
       ],

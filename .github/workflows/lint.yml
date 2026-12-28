@@ -42,8 +42,8 @@ jobs:
       - name: 'Lint (go)'
         run: |
           golangci-lint run
-      - name: 'Lint (go, integration)'
-        working-directory: 'integration'
+      - name: 'Lint (go, interop)'
+        working-directory: 'test/interop'
         run: |
           golangci-lint run
       - name: 'Lint (yaml)'

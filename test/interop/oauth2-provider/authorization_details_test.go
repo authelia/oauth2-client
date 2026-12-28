@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-package integration_test
+package provider_test
 
 import (
 	"encoding/json/v2"
@@ -12,9 +12,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	rp "authelia.com/client/oauth2"
+
+	"authelia.com/client/oauth2/test/interop/internal/interop"
 )
 
 func TestAuthorizationDetailsLogin(t *testing.T) {
+	interop.SkipShort(t)
+
 	testCases := []struct {
 		name    string
 		objects bool
@@ -68,6 +72,8 @@ func TestAuthorizationDetailsLogin(t *testing.T) {
 }
 
 func TestAuthorizationDetailsGrants(t *testing.T) {
+	interop.SkipShort(t)
+
 	p, client := newBasicProvider(t)
 	p.enableAuthorizationDetails(p.registration(t))
 
@@ -90,6 +96,8 @@ func TestAuthorizationDetailsGrants(t *testing.T) {
 }
 
 func TestUnsupportedAuthorizationDetails(t *testing.T) {
+	interop.SkipShort(t)
+
 	p, client := newBasicProvider(t, func(c *rp.Config) { c.Metadata.AuthorizationDetailsTypesSupported = []string{} })
 	p.enableAuthorizationDetails(p.registration(t))
 

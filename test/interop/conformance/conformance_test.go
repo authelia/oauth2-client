@@ -2,10 +2,11 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-package integration_test
+package conformance_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
@@ -33,13 +34,15 @@ import (
 	"github.com/stretchr/testify/require"
 
 	rp "authelia.com/client/oauth2"
+
+	"authelia.com/client/oauth2/test/interop/internal/interop"
+	"authelia.com/client/oauth2/test/interop/internal/relyingparty"
 )
 
 func TestConformance(t *testing.T) {
-	selected := os.Getenv(conformanceVariable)
-	if selected == "" {
-		t.Skipf("%s is not set, see the documentation of the package", conformanceVariable)
-	}
+	interop.SkipShort(t)
+
+	selected := cmp.Or(os.Getenv(conformanceVariable), conformanceAll)
 
 	testCases := []struct {
 		name string
@@ -234,8 +237,8 @@ func newConformanceSuite(t *testing.T) *conformanceSuite {
 	s := &conformanceSuite{
 		client:      newConformanceClient(),
 		address:     strings.TrimSpace(string(address)),
-		secret:      randomSecret(t),
-		keys:        privateKeySet(key),
+		secret:      interop.RandomSecret(t),
+		keys:        interop.PrivateKeySet(key),
 		certificate: tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key},
 		variants:    map[string][]string{},
 		gate:        make(chan struct{}, conformanceBrowsers),
@@ -494,7 +497,7 @@ type conformanceApplication struct {
 	issuer   string
 	module   conformanceModule
 	client   *rp.Client
-	sessions appSessions
+	sessions relyingparty.AppSessions
 
 	mu     sync.Mutex
 	states map[string]rp.State
@@ -545,27 +548,27 @@ func (a *conformanceApplication) handler() http.Handler {
 	mux.HandleFunc("POST "+pathCallbackFragment, a.callbackFragment)
 	mux.HandleFunc("GET "+pathHome+"{$}", a.home)
 	mux.HandleFunc("GET "+pathWatched, func(w http.ResponseWriter, r *http.Request) {
-		watchedPage(a.client, &a.sessions)(w, r)
+		relyingparty.WatchedPage(a.client, &a.sessions)(w, r)
 
 		_, _ = io.WriteString(w, pageReportSession)
 	})
 	mux.HandleFunc("POST "+pathSession, func(_ http.ResponseWriter, r *http.Request) { a.record(r.URL.RawQuery, nil) })
 	mux.HandleFunc("GET "+pathLeave, func(w http.ResponseWriter, _ *http.Request) { writePage(w, pageLeave) })
 	mux.HandleFunc("GET "+pathAgain, func(w http.ResponseWriter, _ *http.Request) { writePage(w, pageAgain) })
-	mux.Handle("POST "+pathLogout, signOut(clients, &a.sessions, a.host+pathLoggedOut))
+	mux.Handle("POST "+pathLogout, relyingparty.SignOut(clients, &a.sessions, a.host+pathLoggedOut))
 	mux.HandleFunc("GET "+pathLoggedOut, func(w http.ResponseWriter, r *http.Request) {
-		cookie, err := r.Cookie(logoutCookie)
+		cookie, err := r.Cookie(relyingparty.LogoutCookie)
 		if err == nil {
-			err = checkReturn(clients, cookie.Value, r.URL.Query())
+			err = relyingparty.CheckReturn(clients, cookie.Value, r.URL.Query())
 		}
 
 		a.recordEither(eventReturned, eventReturnRefused, err)
-		signedOut(w)
+		relyingparty.SignedOut(w)
 	})
 	mux.HandleFunc("POST "+pathBackChannelLogout, func(w http.ResponseWriter, r *http.Request) {
 		var failure error
 
-		backChannelLogout(a.client, a.sessions.End)(&statusWriter{ResponseWriter: w, status: func(status int) {
+		relyingparty.BackChannelLogout(a.client, a.sessions.End)(&statusWriter{ResponseWriter: w, status: func(status int) {
 			if status != http.StatusOK {
 				failure = rp.ErrLogoutTokenInvalid
 			}
@@ -574,7 +577,7 @@ func (a *conformanceApplication) handler() http.Handler {
 		}}, r)
 	})
 	mux.HandleFunc("GET "+pathFrontChannelLogout, func(w http.ResponseWriter, r *http.Request) {
-		frontChannelLogout(a.sessions.End)(&statusWriter{ResponseWriter: w, status: func(status int) {
+		relyingparty.FrontChannelLogout(a.sessions.End)(&statusWriter{ResponseWriter: w, status: func(status int) {
 			if status == http.StatusOK {
 				a.record(eventLogoutAccepted, nil)
 			} else {
@@ -718,7 +721,7 @@ func (a *conformanceApplication) signIn(w http.ResponseWriter, r *http.Request, 
 		return "", false
 	}
 
-	a.sessions.begin(w, result)
+	a.sessions.Begin(w, result)
 	a.record(eventSignedIn, nil)
 
 	if a.module.short() == moduleKeyRotation && len(a.seen()) == 1 {
@@ -735,7 +738,7 @@ func (a *conformanceApplication) home(w http.ResponseWriter, r *http.Request) {
 	case strings.Contains(a.module.short(), "logout"):
 		http.Redirect(w, r, pathLeave, http.StatusSeeOther)
 	default:
-		home(&a.sessions)(w, r)
+		relyingparty.Home(&a.sessions)(w, r)
 	}
 }
 

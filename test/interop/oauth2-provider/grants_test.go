@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-package integration_test
+package provider_test
 
 import (
 	"context"
@@ -21,9 +21,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	rp "authelia.com/client/oauth2"
+
+	"authelia.com/client/oauth2/test/interop/internal/interop"
 )
 
 func TestDeviceFlow(t *testing.T) {
+	interop.SkipShort(t)
+
 	testCases := []struct {
 		name     string
 		public   bool
@@ -89,7 +93,7 @@ func TestDeviceFlow(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			secret := randomSecret(t)
+			secret := interop.RandomSecret(t)
 			registration, auth, method := newRegistration(secret, methodClientSecretBasic), rp.ClientSecretBasic(secret), methodClientSecretBasic
 
 			if tc.public {
@@ -154,6 +158,8 @@ func TestDeviceFlow(t *testing.T) {
 }
 
 func TestClientCredentialsGrant(t *testing.T) {
+	interop.SkipShort(t)
+
 	p, client := newBasicProvider(t)
 
 	options := []rp.GrantOption{rp.WithScopes(apiScope), rp.WithResources(resourceURI)}
@@ -181,6 +187,8 @@ func TestClientCredentialsGrant(t *testing.T) {
 }
 
 func TestPasswordGrant(t *testing.T) {
+	interop.SkipShort(t)
+
 	t.Run("ShouldIssueATokenWithoutAnIDTokenWhichCanBeRefreshed", func(t *testing.T) {
 		_, client := newBasicProvider(t)
 
@@ -212,6 +220,8 @@ func TestPasswordGrant(t *testing.T) {
 }
 
 func TestJWTBearerGrant(t *testing.T) {
+	interop.SkipShort(t)
+
 	const external = "external-peter"
 
 	p, client := newBasicProvider(t)
@@ -244,6 +254,8 @@ func TestJWTBearerGrant(t *testing.T) {
 }
 
 func TestRevocation(t *testing.T) {
+	interop.SkipShort(t)
+
 	testCases := []struct {
 		name   string
 		public bool
@@ -272,7 +284,7 @@ func TestRevocation(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			secret := randomSecret(t)
+			secret := interop.RandomSecret(t)
 			registration, auth, method := newRegistration(secret, methodClientSecretBasic), rp.ClientSecretBasic(secret), methodClientSecretBasic
 
 			if tc.public {
@@ -314,6 +326,8 @@ func TestRevocation(t *testing.T) {
 }
 
 func TestIntrospection(t *testing.T) {
+	interop.SkipShort(t)
+
 	testCases := []struct {
 		name    string
 		alg     string
@@ -353,7 +367,9 @@ func TestIntrospection(t *testing.T) {
 }
 
 func TestClientSecretTryBothWithAnotherIntrospectionMethod(t *testing.T) {
-	secret := randomSecret(t)
+	interop.SkipShort(t)
+
+	secret := interop.RandomSecret(t)
 
 	registration := newRegistration(secret, methodClientSecretBasic)
 	registration.IntrospectionEndpointAuthMethod = methodClientSecretPost

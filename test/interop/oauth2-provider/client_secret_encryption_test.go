@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-package integration_test
+package provider_test
 
 import (
 	"net/http"
@@ -12,9 +12,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	rp "authelia.com/client/oauth2"
+
+	"authelia.com/client/oauth2/test/interop/internal/interop"
 )
 
 func TestClientSecretEncryption(t *testing.T) {
+	interop.SkipShort(t)
+
 	for _, tc := range []struct {
 		alg rp.KeyManagementAlg
 		enc rp.ContentEncryptionAlg
@@ -33,7 +37,7 @@ func TestClientSecretEncryption(t *testing.T) {
 		{algDirect, encA256CBCHS512},
 	} {
 		t.Run("ShouldSignInAndRefreshWith_"+string(tc.alg)+"_"+string(tc.enc), func(t *testing.T) {
-			secret := randomSecret(t) + randomSecret(t)
+			secret := interop.RandomSecret(t) + interop.RandomSecret(t)
 			encryption := newSecretEncryption(t, secret, tc.alg, tc.enc)
 			p := newSecretEncryptionProvider(t, secret, encryption)
 
@@ -61,7 +65,7 @@ func TestClientSecretEncryption(t *testing.T) {
 	}
 
 	t.Run("ShouldSignAndEncryptWithTheSecret", func(t *testing.T) {
-		secret := randomSecret(t) + randomSecret(t)
+		secret := interop.RandomSecret(t) + interop.RandomSecret(t)
 		encryption := newSecretEncryption(t, secret, algA256KW, encA256GCM)
 
 		registration := secretEncryptionRegistration(secret, encryption)
@@ -77,10 +81,10 @@ func TestClientSecretEncryption(t *testing.T) {
 	})
 
 	t.Run("ShouldRefuseAnotherSecret", func(t *testing.T) {
-		secret := randomSecret(t)
+		secret := interop.RandomSecret(t)
 		p := newSecretEncryptionProvider(t, secret, newSecretEncryption(t, secret, algA256KW, encA256GCM))
 		client := newClient(t, p, rp.ClientSecretBasic(secret), func(config *rp.Config) {
-			config.IDTokenEncryption = newSecretEncryption(t, randomSecret(t), algA256KW, encA256GCM)
+			config.IDTokenEncryption = newSecretEncryption(t, interop.RandomSecret(t), algA256KW, encA256GCM)
 		})
 
 		state, mode, parameters := authorize(t, p, client)
@@ -90,7 +94,7 @@ func TestClientSecretEncryption(t *testing.T) {
 	})
 
 	t.Run("ShouldDecryptASignedResponse", func(t *testing.T) {
-		secret := randomSecret(t)
+		secret := interop.RandomSecret(t)
 		encryption := newSecretEncryption(t, secret, algA256KW, encA256GCM)
 
 		registration := newRegistration(secret, methodClientSecretBasic)
@@ -122,7 +126,7 @@ func TestClientSecretEncryption(t *testing.T) {
 
 		for _, tc := range testCases {
 			t.Run("ShouldEncryptARequestObject_"+string(alg)+"_"+tc.name, func(t *testing.T) {
-				secret := randomSecret(t)
+				secret := interop.RandomSecret(t)
 				encryption := newSecretEncryption(t, secret, alg, encA256GCM)
 
 				key := newECKey(t)
@@ -142,7 +146,7 @@ func TestClientSecretEncryption(t *testing.T) {
 	}
 
 	t.Run("ShouldEndTheSession", func(t *testing.T) {
-		secret := randomSecret(t)
+		secret := interop.RandomSecret(t)
 		encryption := newSecretEncryption(t, secret, algA256KW, encA256GCM)
 		p := newProvider(t, secretEncryptionRegistration(secret, encryption))
 		a := newApplication(t, p, newClient(t, p, rp.ClientSecretBasic(secret), func(config *rp.Config) {
@@ -150,13 +154,13 @@ func TestClientSecretEncryption(t *testing.T) {
 		}), applicationOptions{})
 
 		leaving := a.signIn(t, p)
-		require.Len(t, a.open(), 1)
+		require.Len(t, a.sessions.IDs(), 1)
 
 		logoutAtProvider(t, a, leaving)
 
 		token := requireDeliveries(t, a, http.StatusOK)
 		assert.Equal(t, algA256KW, jwtPart(t, token, 0)["alg"])
-		assert.Empty(t, a.open())
+		assert.Empty(t, a.sessions.IDs())
 	})
 }
 

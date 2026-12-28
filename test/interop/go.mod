@@ -2,13 +2,13 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-module authelia.com/client/oauth2/integration
+module authelia.com/client/oauth2/test/interop
 
 go 1.27.0
 
 toolchain go1.27.5
 
-replace authelia.com/client/oauth2 => ../
+replace authelia.com/client/oauth2 => ../../
 
 require (
 	authelia.com/client/oauth2 v0.0.0-00010101000000-000000000000

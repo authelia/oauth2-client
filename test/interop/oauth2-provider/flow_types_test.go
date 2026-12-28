@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-package integration_test
+package provider_test
 
 import (
 	"maps"
@@ -16,9 +16,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	rp "authelia.com/client/oauth2"
+
+	"authelia.com/client/oauth2/test/interop/internal/interop"
 )
 
 func TestImplicitAndHybridFlows(t *testing.T) {
+	interop.SkipShort(t)
+
 	for _, tc := range []struct {
 		responseType string
 		opt          rp.AuthorizeOption
@@ -85,6 +89,8 @@ func TestImplicitAndHybridFlows(t *testing.T) {
 }
 
 func TestFragmentFlows(t *testing.T) {
+	interop.SkipShort(t)
+
 	testCases := []struct {
 		name     string
 		have     string
@@ -141,6 +147,8 @@ func TestFragmentFlows(t *testing.T) {
 }
 
 func TestHybridFlowShouldRefuseWhatWasExchanged(t *testing.T) {
+	interop.SkipShort(t)
+
 	responseType := string(rp.HybridCodeIDTokenToken)
 
 	testCases := []struct {
@@ -173,7 +181,7 @@ func TestHybridFlowShouldRefuseWhatWasExchanged(t *testing.T) {
 func newFlowProvider(t *testing.T, responseType string) (*testProvider, *rp.Client) {
 	t.Helper()
 
-	secret := randomSecret(t)
+	secret := interop.RandomSecret(t)
 
 	registration := newRegistration(secret, methodClientSecretBasic)
 	registration.ResponseTypes = []string{responseType}

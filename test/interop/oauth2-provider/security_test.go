@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-package integration_test
+package provider_test
 
 import (
 	"context"
@@ -32,9 +32,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	rp "authelia.com/client/oauth2"
+
+	"authelia.com/client/oauth2/test/interop/internal/interop"
 )
 
 func TestEncryptedLogin(t *testing.T) {
+	interop.SkipShort(t)
+
 	const (
 		idToken       = paramIDToken
 		userInfo      = "userinfo"
@@ -86,7 +90,7 @@ func TestEncryptedLogin(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			key := tc.key(t)
-			secret := randomSecret(t)
+			secret := interop.RandomSecret(t)
 
 			registration := newRegistration(secret, methodClientSecretBasic)
 			registration.JSONWebKeys = encryptionKeys(key.Public(), string(tc.encryption.Alg))
@@ -194,6 +198,8 @@ func TestEncryptedLogin(t *testing.T) {
 }
 
 func TestRequestObjectLogin(t *testing.T) {
+	interop.SkipShort(t)
+
 	encrypted := rp.Encryption{Alg: algECDHESA256KW, Enc: encA256GCM}
 
 	testCases := []struct {
@@ -326,6 +332,8 @@ func TestRequestObjectLogin(t *testing.T) {
 }
 
 func TestSignedResponseLogin(t *testing.T) {
+	interop.SkipShort(t)
+
 	encrypted := rp.Encryption{Alg: algECDHESA256KW, Enc: encA256GCM}
 
 	testCases := []struct {
@@ -351,7 +359,7 @@ func TestSignedResponseLogin(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			key := newECKey(t)
-			secret := randomSecret(t)
+			secret := interop.RandomSecret(t)
 
 			registration := newRegistration(secret, methodClientSecretBasic)
 			registration.AuthorizationSignedResponseAlg = algRS256
@@ -451,6 +459,8 @@ func TestSignedResponseLogin(t *testing.T) {
 }
 
 func TestMutualTLSLogin(t *testing.T) {
+	interop.SkipShort(t)
+
 	testCases := []struct {
 		name    string
 		setup   func(t *testing.T, p *testProvider, client *registration) (tls.Certificate, rp.ClientAuth)
@@ -486,7 +496,7 @@ func TestMutualTLSLogin(t *testing.T) {
 		{
 			name: "ShouldBindTokensOfAClientWithASecret",
 			setup: func(t *testing.T, _ *testProvider, client *registration) (tls.Certificate, rp.ClientAuth) {
-				secret := randomSecret(t)
+				secret := interop.RandomSecret(t)
 				setSecret(client, secret)
 
 				return newCertificate(t, nil), rp.ClientSecretBasic(secret)
@@ -598,6 +608,8 @@ func TestMutualTLSLogin(t *testing.T) {
 }
 
 func TestMutualTLSRefusesAnotherCertificate(t *testing.T) {
+	interop.SkipShort(t)
+
 	selfSigned := func(t *testing.T, _ *testProvider, client *registration) {
 		client.TokenEndpointAuthMethod = methodSelfSignedTLSClientAuth
 		client.JSONWebKeys = certificateKeys(newCertificate(t, nil).Leaf)
@@ -678,10 +690,12 @@ func TestMutualTLSRefusesAnotherCertificate(t *testing.T) {
 }
 
 func TestDPoPLogin(t *testing.T) {
+	interop.SkipShort(t)
+
 	setup := func(t *testing.T) (*testProvider, rp.ClientAuth) {
 		t.Helper()
 
-		secret := randomSecret(t)
+		secret := interop.RandomSecret(t)
 
 		registration := newRegistration(secret, methodClientSecretBasic)
 		registration.DPoPBoundAccessTokens = true
@@ -860,6 +874,8 @@ func TestDPoPLogin(t *testing.T) {
 }
 
 func TestMessageSecurityLogin(t *testing.T) {
+	interop.SkipShort(t)
+
 	key := newECKey(t)
 
 	registration := newPrivateKeyJWTRegistration(key.Public(), clientSigningKeyID)
@@ -951,6 +967,8 @@ func TestMessageSecurityLogin(t *testing.T) {
 }
 
 func TestEverythingTogether(t *testing.T) {
+	interop.SkipShort(t)
+
 	for _, mode := range []rp.ResponseMode{rp.ResponseModeQueryJWT, rp.ResponseModeFormPostJWT} {
 		t.Run("ShouldSignInAndUseTheTokens_"+string(mode), func(t *testing.T) {
 			test := newEverything(t, mode)
@@ -1151,7 +1169,7 @@ func requestObjectSetup(t *testing.T, encryption rp.Encryption) (*testProvider, 
 	t.Helper()
 
 	key := newECKey(t)
-	secret := randomSecret(t)
+	secret := interop.RandomSecret(t)
 
 	registration := newRegistration(secret, methodClientSecretBasic)
 	registration.JSONWebKeys = signingKeys(key.Public())

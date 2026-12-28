@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-package integration_test
+package provider_test
 
 import (
 	"io"
@@ -16,9 +16,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	rp "authelia.com/client/oauth2"
+
+	"authelia.com/client/oauth2/test/interop/internal/interop"
 )
 
 func TestLoginInitiation(t *testing.T) {
+	interop.SkipShort(t)
+
 	const target = "https://app.example.test/inbox"
 
 	testCases := []struct {

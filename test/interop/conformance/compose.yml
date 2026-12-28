@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 ---
-# The OpenID Foundation conformance suite, for TestConformance of the integration module.
+# The OpenID Foundation conformance suite, for TestConformance.
 name: 'oauth2-client-conformance'
 services:
   mongodb:

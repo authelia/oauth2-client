@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-package integration_test
+package provider_test
 
 import (
 	"errors"
@@ -15,9 +15,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	rp "authelia.com/client/oauth2"
+
+	"authelia.com/client/oauth2/test/interop/internal/interop"
 )
 
 func TestRequiredACR(t *testing.T) {
+	interop.SkipShort(t)
+
 	testCases := []struct {
 		name     string
 		enforced bool
@@ -71,6 +75,8 @@ func TestRequiredACR(t *testing.T) {
 }
 
 func TestClaimsRequest(t *testing.T) {
+	interop.SkipShort(t)
+
 	testCases := []struct {
 		name    string
 		acr     string
@@ -119,6 +125,8 @@ func TestClaimsRequest(t *testing.T) {
 }
 
 func TestPrompt(t *testing.T) {
+	interop.SkipShort(t)
+
 	p, client := newBasicProvider(t)
 
 	login(t, p, client, rp.WithPrompt(rp.PromptLogin, rp.PromptConsent))
@@ -126,6 +134,8 @@ func TestPrompt(t *testing.T) {
 }
 
 func TestSignInWithAnIDTokenHint(t *testing.T) {
+	interop.SkipShort(t)
+
 	testCases := []struct {
 		name string
 		opts []rp.AuthorizeOption
@@ -162,6 +172,8 @@ func TestSignInWithAnIDTokenHint(t *testing.T) {
 }
 
 func TestDeviceFlowRequirements(t *testing.T) {
+	interop.SkipShort(t)
+
 	testCases := []struct {
 		name  string
 		acr   string
@@ -197,6 +209,8 @@ func TestDeviceFlowRequirements(t *testing.T) {
 }
 
 func TestStepUp(t *testing.T) {
+	interop.SkipShort(t)
+
 	p, client := newBasicProvider(t, func(c *rp.Config) {
 		c.Scopes, c.Discovery = []string{apiScope}, rp.DiscoveryOpenID
 	})
@@ -231,6 +245,8 @@ func TestStepUp(t *testing.T) {
 }
 
 func TestUserInfoStepUp(t *testing.T) {
+	interop.SkipShort(t)
+
 	p, client := newBasicProvider(t)
 	result := login(t, p, client)
 
