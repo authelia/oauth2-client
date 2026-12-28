@@ -124,7 +124,8 @@ func (c *Client) requestObjectParameters(state State, parameters, query url.Valu
 
 	// OpenID Connect Core Section 6.1 requires these outside too, with the same values. RFC 9126 Section 3 permits nothing
 	// else beside a pushed object.
-	if !pushed && slices.Contains(state.Scopes, ScopeOpenID) {
+	// FAPI 1.0 Part 2: Advanced Section 5.2.3: these are sent outside too, unless the request is pushed.
+	if !pushed && (c.config.RequireFAPI1 || slices.Contains(state.Scopes, ScopeOpenID)) {
 		outer[paramResponseType] = parameters[paramResponseType]
 		outer[paramScope] = parameters[paramScope]
 	}

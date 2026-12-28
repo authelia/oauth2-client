@@ -97,7 +97,7 @@ func (c *Client) Authorize(ctx context.Context, redirectURI string, opts ...Auth
 		return nil, err
 	}
 
-	if err = c.checkProtections(resolved, options); err != nil {
+	if err = c.checkProtections(resolved, redirectURI, options); err != nil {
 		return nil, err
 	}
 
@@ -207,8 +207,8 @@ func (c *Client) checkReplacedProtections(options *authorizeOptions) error {
 	}
 }
 
-func (c *Client) checkProtections(resolved *resolvedMetadata, options *authorizeOptions) error {
-	if err := c.checkFAPIRequest(options); err != nil {
+func (c *Client) checkProtections(resolved *resolvedMetadata, redirectURI string, options *authorizeOptions) error {
+	if err := c.checkFAPIRequest(redirectURI, options); err != nil {
 		return err
 	}
 
