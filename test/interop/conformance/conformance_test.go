@@ -8,12 +8,15 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"io"
 	"maps"
@@ -44,10 +47,7 @@ func TestConformance(t *testing.T) {
 
 	selected := cmp.Or(os.Getenv(conformanceVariable), conformanceAll)
 
-	testCases := []struct {
-		name string
-		have string
-	}{
+	testCases := []conformanceCase{
 		{name: "Basic", have: "oidcc-client-basic-certification-test-plan"},
 		{name: "Implicit", have: "oidcc-client-implicit-certification-test-plan"},
 		{name: "Hybrid", have: "oidcc-client-hybrid-certification-test-plan"},
@@ -69,6 +69,12 @@ func TestConformance(t *testing.T) {
 		{name: "BackChannelLogoutBasic", have: "oidcc-client-back-channel-logout-rp-basic"},
 		{name: "BackChannelLogoutImplicit", have: "oidcc-client-back-channel-logout-rp-implicit"},
 		{name: "BackChannelLogoutHybrid", have: "oidcc-client-back-channel-logout-rp-hybrid"},
+		{name: "FAPI1Advanced", have: planFAPI1, variant: fapi1Variant(methodPrivateKeyJWT, requestByValue, responsePlain)},
+		{name: "FAPI1AdvancedPushed", have: planFAPI1, variant: fapi1Variant(variantMTLS, requestPushed, responsePlain)},
+		{name: "FAPI1AdvancedJARM", have: planFAPI1, variant: fapi1Variant(methodPrivateKeyJWT, requestByValue, responseJARM)},
+		{name: "FAPI2SecurityProfileDPoP", have: planFAPI2, variant: fapi2Variant(methodPrivateKeyJWT, variantDPoP)},
+		{name: "FAPI2SecurityProfileMTLS", have: planFAPI2, variant: fapi2Variant(variantMTLS, variantMTLS)},
+		{name: "FAPI2MessageSigning", have: planFAPI2Signing, variant: fapi2SigningVariant()},
 	}
 
 	names := strings.Split(selected, ",")
@@ -83,11 +89,11 @@ func TestConformance(t *testing.T) {
 		found = true
 
 		t.Run(tc.name, func(t *testing.T) {
-			probe := suite.createPlan(t, tc.have, "https://"+conformanceHost)
+			probe := suite.createPlan(t, tc, "https://"+conformanceHost)
 			require.NotEmpty(t, probe.Modules)
 
 			for _, module := range probe.Modules {
-				variant := suite.variant(tc.have)
+				variant := suite.variant(tc)
 				maps.Copy(variant, module.Variant)
 				module.Variant = variant
 
@@ -98,7 +104,7 @@ func TestConformance(t *testing.T) {
 
 					defer func() { <-suite.gate }()
 
-					suite.run(t, tc.have, module)
+					suite.run(t, tc, module)
 				})
 			}
 		})
@@ -107,9 +113,37 @@ func TestConformance(t *testing.T) {
 	require.True(t, found, "%s names no plan of this test", conformanceVariable)
 }
 
+type conformanceCase struct {
+	name    string
+	have    string
+	variant map[string]string
+}
+
+func fapi1Variant(auth, request, response string) map[string]string {
+	return map[string]string{
+		variantProfile: profilePlain, variantClientType: clientTypeOIDC, variantAuth: auth,
+		variantAuthRequest: request, variantResponse: response,
+	}
+}
+
+func fapi2Variant(auth, constrain string) map[string]string {
+	return map[string]string{
+		variantProfile: profilePlain, variantClientType: clientTypeOIDC, variantAuth: auth, variantConstrain: constrain,
+		variantAuthorization: "simple", variantGrantManagement: "disabled",
+	}
+}
+
+func fapi2SigningVariant() map[string]string {
+	variant := fapi2Variant(methodPrivateKeyJWT, variantDPoP)
+	variant[variantRequest], variant[variantResponse] = requestSigned, responseJARM
+
+	return variant
+}
+
 type conformanceOutcome struct {
 	events []string
 	err    error
+	claim  string
 	result string
 }
 
@@ -119,7 +153,33 @@ type conformanceModule struct {
 }
 
 func (m conformanceModule) short() string {
-	return strings.TrimPrefix(m.TestModule, "oidcc-client-test-")
+	name := m.TestModule
+
+	for _, prefix := range []string{"oidcc-client-test-", modulePrefixFAPI1, modulePrefixFAPI2} {
+		name = strings.TrimPrefix(name, prefix)
+	}
+
+	return name
+}
+
+func (m conformanceModule) fapi1() bool {
+	return strings.HasPrefix(m.TestModule, "fapi1-")
+}
+
+func (m conformanceModule) fapi2() bool {
+	return strings.HasPrefix(m.TestModule, "fapi2-")
+}
+
+func (m conformanceModule) encrypted() bool {
+	return strings.HasPrefix(m.short(), "encrypted-idtoken")
+}
+
+func (m conformanceModule) hybrid() bool {
+	if m.fapi1() {
+		return m.Variant[variantResponse] == responsePlain
+	}
+
+	return !m.fapi2() && m.Variant[paramResponseType] != paramCode
 }
 
 func (m conformanceModule) name() string {
@@ -135,7 +195,76 @@ func (m conformanceModule) formPost() bool {
 	return m.Variant[paramResponseMode] == responseModeFormPost
 }
 
-func (m conformanceModule) outcome() (conformanceOutcome, bool) {
+func (m conformanceModule) outcome() (outcome conformanceOutcome, ok bool) {
+	if m.fapi1() || m.fapi2() {
+		outcome, ok = m.fapiOutcome()
+	} else {
+		outcome, ok = m.openIDOutcome()
+	}
+
+	if outcome.result == "" {
+		outcome.result = "PASSED"
+	}
+
+	return outcome, ok
+}
+
+func (m conformanceModule) fapiOutcome() (conformanceOutcome, bool) {
+	signedIn := []string{eventSignedIn, eventCalled}
+	refused := []string{eventRefused}
+
+	outcome, ok := map[string]conformanceOutcome{
+		"fapi1-advanced-final-client-test":           {events: signedIn},
+		"encrypted-idtoken":                          {events: signedIn},
+		"happy-path":                                 {events: signedIn},
+		"happy-path-no-dpop-nonce":                   {events: signedIn},
+		"happy-path-no-mtls-endpoint-aliases":        {events: signedIn},
+		"missing-athash":                             {events: signedIn},
+		"no-scope-in-token-endpoint-response":        {events: signedIn},
+		"rs-dpop-auth-scheme-case-insensitivity":     {events: signedIn},
+		"token-endpoint-response-without-expires_in": {events: signedIn},
+		"token-type-case-insensitivity":              {events: signedIn},
+		"valid-aud-as-array":                         {events: signedIn},
+
+		"discovery-issuer-mismatch":    {events: refused, err: rp.ErrIssuerMismatch},
+		"encrypted-idtoken-usingrsa15": {events: refused, err: rp.ErrDecryptionFailed},
+		"iat-is-week-in-past":          {events: refused, err: rp.ErrClaimInvalid, claim: "'iat'"},
+		"invalid-alternate-alg":        {events: refused, err: rp.ErrSignatureInvalid},
+		"invalid-aud":                  {events: refused, err: rp.ErrClaimInvalid},
+		"invalid-chash":                {events: refused, err: rp.ErrClaimInvalid, claim: "'c_hash'"},
+		"invalid-expired-exp":          {events: refused, err: rp.ErrClaimInvalid, claim: "'exp'"},
+		"invalid-iss":                  {events: refused, err: rp.ErrClaimInvalid},
+		"invalid-missing-aud":          {events: refused, err: rp.ErrClaimInvalid, claim: "'aud'"},
+		"invalid-missing-exp":          {events: refused, err: rp.ErrClaimInvalid, claim: "'exp'"},
+		"invalid-missing-iss":          {events: refused, err: rp.ErrClaimInvalid, claim: "'iss'"},
+		"invalid-missing-nonce":        {events: refused, err: rp.ErrClaimInvalid, claim: "'nonce'"},
+		"invalid-missing-shash":        {events: refused, err: rp.ErrClaimInvalid, claim: "'s_hash'"},
+		"invalid-nonce":                {events: refused, err: rp.ErrClaimInvalid},
+		"invalid-null-alg":             {events: refused, err: rp.ErrSignatureInvalid},
+		"invalid-secondary-aud":        {events: refused, err: rp.ErrClaimInvalid, claim: "'aud'"},
+		"invalid-shash":                {events: refused, err: rp.ErrClaimInvalid, claim: "'s_hash'"},
+		"invalid-signature":            {events: refused, err: rp.ErrSignatureInvalid},
+
+		"invalid-authorization-response-iss": {events: refused, err: rp.ErrIssuerMismatch},
+		"remove-authorization-response-iss":  {events: refused, err: rp.ErrIssuerMissing},
+
+		"ensure-authorization-response-with-invalid-missing-state-fails": {events: refused, err: rp.ErrStateMismatch},
+		"ensure-authorization-response-with-invalid-state-fails":         {events: refused, err: rp.ErrStateInvalid},
+
+		"ensure-jarm-signature-is-not-none":  {events: refused, err: rp.ErrSignatureInvalid},
+		"ensure-jarm-with-expired-exp-fails": {events: refused, err: rp.ErrClaimInvalid, claim: "'exp'"},
+		"ensure-jarm-with-invalid-aud-fails": {events: refused, err: rp.ErrClaimInvalid, claim: "'aud'"},
+		"ensure-jarm-with-invalid-iss-fails": {events: refused, err: rp.ErrIssuerMismatch},
+		"ensure-jarm-with-invalid-sig-fails": {events: refused, err: rp.ErrSignatureInvalid},
+		"ensure-jarm-without-aud-fails":      {events: refused, err: rp.ErrClaimInvalid, claim: "'aud'"},
+		"ensure-jarm-without-exp-fails":      {events: refused, err: rp.ErrClaimInvalid, claim: "'exp'"},
+		"ensure-jarm-without-iss-fails":      {events: refused, err: rp.ErrIssuerMismatch},
+	}[m.short()]
+
+	return outcome, ok
+}
+
+func (m conformanceModule) openIDOutcome() (conformanceOutcome, bool) {
 	signedIn := []string{eventSignedIn}
 	returned := []string{eventSignedIn, eventLogoutAccepted, eventReturned}
 	mismatched := []string{eventSignedIn, eventLogoutAccepted, eventReturnRefused}
@@ -190,10 +319,6 @@ func (m conformanceModule) outcome() (conformanceOutcome, bool) {
 		"rp-frontchannel-rpinitlogout":            {events: refusedLogout, result: "REVIEW"},
 	}[m.short()]
 
-	if outcome.result == "" {
-		outcome.result = "PASSED"
-	}
-
 	return outcome, ok
 }
 
@@ -208,6 +333,7 @@ type conformanceSuite struct {
 	secret      string
 	keys        any
 	certificate tls.Certificate
+	fapi        conformanceKeys
 	variants    map[string][]string
 	gate        chan struct{}
 }
@@ -240,6 +366,7 @@ func newConformanceSuite(t *testing.T) *conformanceSuite {
 		secret:      interop.RandomSecret(t),
 		keys:        interop.PrivateKeySet(key),
 		certificate: tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key},
+		fapi:        newConformanceKeys(t),
 		variants:    map[string][]string{},
 		gate:        make(chan struct{}, conformanceBrowsers),
 	}
@@ -258,6 +385,32 @@ func newConformanceSuite(t *testing.T) *conformanceSuite {
 	}
 
 	return s
+}
+
+type conformanceKeys struct {
+	server     *rsa.PrivateKey
+	client     *rsa.PrivateKey
+	encryption *rsa.PrivateKey
+	dpop       *rp.DPoPKey
+}
+
+func newConformanceKeys(t *testing.T) (keys conformanceKeys) {
+	t.Helper()
+
+	var err error
+
+	for _, key := range []**rsa.PrivateKey{&keys.server, &keys.client, &keys.encryption} {
+		*key, err = rsa.GenerateKey(rand.Reader, 2048)
+		require.NoError(t, err)
+	}
+
+	proof, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+
+	keys.dpop, err = rp.NewDPoPKey(proof, rp.SigningAlgES256)
+	require.NoError(t, err)
+
+	return keys
 }
 
 func newConformanceClient() *http.Client {
@@ -316,9 +469,9 @@ func (s *conformanceSuite) call(ctx context.Context, method, path string, have, 
 	}
 }
 
-func (s *conformanceSuite) variant(plan string) map[string]string {
+func (s *conformanceSuite) variant(tc conformanceCase) map[string]string {
 	variant := map[string]string{
-		"client_auth_type":    methodClientSecretBasic,
+		variantAuth:           methodClientSecretBasic,
 		"client_registration": "static_client",
 		"request_type":        "plain_http_request",
 		paramResponseMode:     "default",
@@ -326,15 +479,17 @@ func (s *conformanceSuite) variant(plan string) map[string]string {
 	}
 
 	for name := range variant {
-		if !slices.Contains(s.variants[plan], name) {
+		if !slices.Contains(s.variants[tc.have], name) {
 			delete(variant, name)
 		}
 	}
 
+	maps.Copy(variant, tc.variant)
+
 	return variant
 }
 
-func (s *conformanceSuite) createPlan(t *testing.T, name, host string) (plan conformancePlan) {
+func (s *conformanceSuite) createPlan(t *testing.T, tc conformanceCase, host string) (plan conformancePlan) {
 	t.Helper()
 
 	client := map[string]any{
@@ -345,41 +500,68 @@ func (s *conformanceSuite) createPlan(t *testing.T, name, host string) (plan con
 		"initiate_login_uri":       host + pathInitiate,
 	}
 
-	if strings.Contains(name, "front-channel") {
+	if strings.Contains(tc.have, "front-channel") {
 		client["frontchannel_logout_uri"] = host + pathFrontChannelLogout
 		client["frontchannel_logout_session_required"] = true
 	} else {
 		client["backchannel_logout_uri"] = host + pathBackChannelLogout
 	}
 
-	variant, err := json.Marshal(s.variant(name))
+	variant, err := json.Marshal(s.variant(tc))
 	require.NoError(t, err)
 
-	query := url.Values{"planName": {name}, "variant": {string(variant)}}
+	query := url.Values{"planName": {tc.have}, "variant": {string(variant)}}
 
-	require.NoError(t, s.call(t.Context(), http.MethodPost, "/api/plan?"+query.Encode(), map[string]any{
+	config := map[string]any{
 		"alias":              s.alias(host),
 		"description":        "authelia.com/client/oauth2",
 		"server":             map[string]any{"jwks": s.keys},
 		"client":             client,
 		"waitTimeoutSeconds": 5,
-	}, &plan))
+	}
+
+	if tc.variant != nil {
+		s.configureFAPI(config, host)
+	}
+
+	require.NoError(t, s.call(t.Context(), http.MethodPost, "/api/plan?"+query.Encode(), config, &plan))
 
 	return plan
+}
+
+func (s *conformanceSuite) configureFAPI(config map[string]any, host string) {
+	keys := interop.KeySet(
+		interop.Key(s.fapi.client.Public(), keySigning, string(rp.SigningAlgPS256), "sig"),
+		interop.Key(s.fapi.encryption.Public(), keyEncryption, string(rp.KeyManagementAlgRSAOAEP), "enc"),
+	)
+
+	client := func(id string) map[string]any {
+		return map[string]any{
+			paramClientID: id, paramRedirectURI: host + pathCallback, "scope": "openid accounts", "jwks": keys,
+			"certificate": string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: s.certificate.Certificate[0]})),
+		}
+	}
+
+	second := client(clientIDEncrypted)
+	second["id_token_encrypted_response_alg"] = rp.KeyManagementAlgRSAOAEP
+	second["id_token_encrypted_response_enc"] = rp.ContentEncryptionAlgA256GCM
+
+	config["client"], config["client2"] = client(clientID), second
+	config["server"] = map[string]any{"jwks": interop.KeySet(interop.Key(s.fapi.server, "server-sig", string(rp.SigningAlgPS256), "sig"))}
 }
 
 func (s *conformanceSuite) alias(host string) string {
 	return "rp" + strings.NewReplacer("https://"+conformanceHost, "", ":", "-").Replace(host)
 }
 
-func (s *conformanceSuite) run(t *testing.T, planName string, module conformanceModule) {
+func (s *conformanceSuite) run(t *testing.T, tc conformanceCase, module conformanceModule) {
 	t.Helper()
 
 	expected, ok := module.outcome()
 	require.True(t, ok, "this test does not know what the module %s must lead to", module.TestModule)
 
 	a := s.newApplication(t, module)
-	plan := s.createPlan(t, planName, a.host)
+	plan := s.createPlan(t, tc, a.host)
 
 	variant, err := json.Marshal(module.Variant)
 	require.NoError(t, err)
@@ -393,6 +575,10 @@ func (s *conformanceSuite) run(t *testing.T, planName string, module conformance
 	require.NoError(t, s.call(t.Context(), http.MethodPost, "/api/runner?"+query.Encode(), nil, &instance))
 	require.Equal(t, "WAITING", s.wait(t, instance.ID, "WAITING"))
 
+	if module.fapi1() || module.fapi2() {
+		a.api = s.accounts(t, instance.ID)
+	}
+
 	s.browse(t, s.startURL(t, a, module, instance.ID))
 	s.wait(t, instance.ID, "FINISHED")
 
@@ -401,6 +587,10 @@ func (s *conformanceSuite) run(t *testing.T, planName string, module conformance
 
 	assert.ElementsMatch(t, expected.events, a.seen())
 	assert.ErrorIs(t, a.failure(), expected.err)
+
+	if expected.claim != "" {
+		assert.ErrorContains(t, a.failure(), expected.claim)
+	}
 
 	var info struct {
 		Status string `json:"status"`
@@ -414,6 +604,21 @@ func (s *conformanceSuite) run(t *testing.T, planName string, module conformance
 	if t.Failed() {
 		t.Logf("see %s/log-detail.html?log=%s", conformanceURL, instance.ID)
 	}
+}
+
+func (s *conformanceSuite) accounts(t *testing.T, id string) string {
+	t.Helper()
+
+	var run struct {
+		Exposed struct {
+			Accounts string `json:"accounts_endpoint"`
+		} `json:"exposed"`
+	}
+
+	require.NoError(t, s.call(t.Context(), http.MethodGet, "/api/runner/"+id, nil, &run))
+	require.NotEmpty(t, run.Exposed.Accounts)
+
+	return run.Exposed.Accounts
 }
 
 func (s *conformanceSuite) startURL(t *testing.T, a *conformanceApplication, module conformanceModule, id string) string {
@@ -497,6 +702,9 @@ type conformanceApplication struct {
 	issuer   string
 	module   conformanceModule
 	client   *rp.Client
+	http     *http.Client
+	keys     rp.DPoPKeys
+	api      string
 	sessions relyingparty.AppSessions
 
 	mu     sync.Mutex
@@ -517,13 +725,23 @@ func (s *conformanceSuite) newApplication(t *testing.T, module conformanceModule
 	a := &conformanceApplication{host: "https://" + net.JoinHostPort(conformanceHost, port), module: module, states: map[string]rp.State{}}
 	a.issuer = conformanceURL + "/test/a/" + s.alias(a.host) + "/"
 
-	a.client, err = rp.NewClient(rp.Config{
+	config := rp.Config{
 		Issuer: a.issuer, ClientID: clientID, Auth: rp.ClientSecretBasic(s.secret), HTTPClient: newConformanceClient(),
 		Scopes:                      []string{rp.ScopeOpenID, "profile", "email", "phone", "address"},
 		AllowUntypedLogoutTokens:    true,
 		AllowUndeclaredPKCE:         true,
 		AllowMissingIssuerParameter: true,
-	})
+	}
+
+	var opts []rp.ClientOption
+
+	if module.fapi1() || module.fapi2() {
+		config, opts = s.fapiConfig(t, a.issuer, module)
+	}
+
+	a.http, a.keys = config.HTTPClient, config.DPoP
+
+	a.client, err = rp.NewClient(config, opts...)
 	require.NoError(t, err)
 
 	server := httptest.NewUnstartedServer(a.handler())
@@ -535,6 +753,56 @@ func (s *conformanceSuite) newApplication(t *testing.T, module conformanceModule
 	t.Cleanup(server.Close)
 
 	return a
+}
+
+func (s *conformanceSuite) fapiConfig(t *testing.T, issuer string, module conformanceModule) (rp.Config, []rp.ClientOption) {
+	t.Helper()
+
+	client, err := rp.HTTPClientWithCertificate(newConformanceClient(), s.certificate)
+	require.NoError(t, err)
+
+	config := rp.Config{Issuer: issuer, ClientID: clientID, HTTPClient: client, Scopes: []string{rp.ScopeOpenID, "accounts"}}
+
+	if module.Variant[variantAuth] == variantMTLS {
+		config.Auth = rp.TLSClientAuth()
+	} else {
+		config.Auth, err = rp.PrivateKeyJWT(s.fapi.client, rp.SigningAlgPS256, keySigning)
+		require.NoError(t, err)
+	}
+
+	if module.Variant[variantResponse] == responseJARM {
+		config.ResponseMode = rp.ResponseModeJWT
+	}
+
+	if module.fapi1() || module.Variant[variantRequest] == requestSigned {
+		config.RequestObjects, err = rp.NewRequestObjects(s.fapi.client, rp.SigningAlgPS256, keySigning)
+		require.NoError(t, err)
+	}
+
+	if module.encrypted() {
+		config.ClientID = clientIDEncrypted
+		config.IDTokenEncryption = rp.Encryption{Alg: rp.KeyManagementAlgRSAOAEP, Enc: rp.ContentEncryptionAlgA256GCM}
+		config.DecryptionKeys = rp.StaticDecryptionKeys(interop.KeySet(interop.Key(s.fapi.encryption, keyEncryption, string(rp.KeyManagementAlgRSAOAEP), "enc")))
+	}
+
+	if module.fapi1() {
+		config.MutualTLS = true
+		config.RequirePAR = module.Variant[variantAuthRequest] == requestPushed
+		config.AllowUndeclaredPKCE = !config.RequirePAR
+		config.AllowMissingIssuerParameter = true
+
+		return config, []rp.ClientOption{rp.WithRequireFAPI1()}
+	}
+
+	config.RequirePAR = true
+
+	if module.Variant[variantConstrain] == variantDPoP {
+		config.DPoP = rp.StaticDPoPKey(s.fapi.dpop)
+	} else {
+		config.MutualTLS = true
+	}
+
+	return config, []rp.ClientOption{rp.WithRequireFAPI2()}
 }
 
 func (a *conformanceApplication) handler() http.Handler {
@@ -617,6 +885,13 @@ func (a *conformanceApplication) login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *conformanceApplication) options() (opts []rp.AuthorizeOption) {
+	switch {
+	case a.module.fapi1() && a.module.hybrid():
+		return []rp.AuthorizeOption{rp.WithHybridFlow(rp.HybridCodeIDToken), rp.WithResponseMode(rp.ResponseModeFragment)}
+	case a.module.fapi1(), a.module.fapi2():
+		return nil
+	}
+
 	switch responseType := a.module.Variant[paramResponseType]; responseType {
 	case paramCode:
 	case string(rp.ImplicitIDToken), string(rp.ImplicitIDTokenToken):
@@ -652,7 +927,7 @@ func (a *conformanceApplication) initiate(w http.ResponseWriter, r *http.Request
 }
 
 func (a *conformanceApplication) callback(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodGet && a.module.Variant[paramResponseType] != paramCode {
+	if r.Method == http.MethodGet && a.module.hybrid() {
 		writePage(w, pageFragment)
 
 		return
@@ -724,11 +999,43 @@ func (a *conformanceApplication) signIn(w http.ResponseWriter, r *http.Request, 
 	a.sessions.Begin(w, result)
 	a.record(eventSignedIn, nil)
 
+	if a.api != "" {
+		if err = a.callAPI(r.Context(), result); err != nil {
+			a.refuse(w, err)
+
+			return "", false
+		}
+
+		a.record(eventCalled, nil)
+	}
+
 	if a.module.short() == moduleKeyRotation && len(a.seen()) == 1 {
 		return pathAgain, true
 	}
 
 	return pathHome, true
+}
+
+func (a *conformanceApplication) callAPI(ctx context.Context, result *rp.Result) error {
+	client := rp.NewHTTPClient(rp.StaticTokenSource(&result.Token), rp.WithBaseHTTPClient(a.http), rp.WithDPoPKeys(a.keys))
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.api, nil)
+	if err != nil {
+		return err
+	}
+
+	response, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+
+	defer response.Body.Close()
+
+	if response.StatusCode != http.StatusOK {
+		return errors.New("the api answered " + response.Status)
+	}
+
+	return nil
 }
 
 func (a *conformanceApplication) home(w http.ResponseWriter, r *http.Request) {

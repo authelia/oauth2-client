@@ -24,6 +24,7 @@ const (
 
 const (
 	methodClientSecretBasic = "client_secret_basic"
+	methodPrivateKeyJWT     = "private_key_jwt"
 )
 
 const (
@@ -32,6 +33,7 @@ const (
 
 const (
 	clientID               = "my-client"
+	clientIDEncrypted      = "my-client-2"
 	pathHome               = "/"
 	pathLogout             = "/logout"
 	pathLoggedOut          = "/logged-out"
@@ -57,6 +59,41 @@ const (
 )
 
 const (
+	planFAPI1        = "fapi1-advanced-final-client-test-plan"
+	planFAPI2        = "fapi2-security-profile-final-client-test-plan"
+	planFAPI2Signing = "fapi2-message-signing-final-client-test-plan"
+
+	modulePrefixFAPI1 = "fapi1-advanced-final-client-test-"
+	modulePrefixFAPI2 = "fapi2-security-profile-final-client-test-"
+
+	keySigning    = "client-sig"
+	keyEncryption = "client-enc"
+)
+
+const (
+	variantAuth            = "client_auth_type"
+	variantAuthRequest     = "fapi_auth_request_method"
+	variantAuthorization   = "authorization_request_type"
+	variantClientType      = "fapi_client_type"
+	variantConstrain       = "sender_constrain"
+	variantGrantManagement = "grant_management"
+	variantProfile         = "fapi_profile"
+	variantRequest         = "fapi_request_method"
+	variantResponse        = "fapi_response_mode"
+
+	variantDPoP = "dpop"
+	variantMTLS = "mtls"
+
+	clientTypeOIDC = "oidc"
+	profilePlain   = "plain_fapi"
+	requestByValue = "by_value"
+	requestPushed  = "pushed"
+	requestSigned  = "signed_non_repudiation"
+	responseJARM   = "jarm"
+	responsePlain  = "plain_response"
+)
+
+const (
 	moduleDiscovery         = "discovery-openid-config"
 	moduleDiscoveryKeys     = "discovery-jwks-uri-keys"
 	moduleInitiation        = "3rd-party-init-login"
@@ -68,6 +105,7 @@ const (
 	eventInitiated      = "initiated"
 	eventResolved       = "resolved"
 	eventSignedIn       = "signed in"
+	eventCalled         = "called the api"
 	eventRefreshed      = "refreshed"
 	eventRefused        = "refused"
 	eventLogoutAccepted = "logout accepted"
