@@ -330,7 +330,7 @@ func (c *Client) checkLogoutClaims(claims Claims) error {
 		// OpenID Connect Back-Channel Logout 1.0 Section 2.6: 'iss', 'exp', 'iat' and 'aud' are validated as those of
 		// an ID Token.
 		func() error { return c.checkIDTokenIssuer(claims) },
-		func() error { return checkLifetime(claims, now, c.config.Leeway) },
+		func() error { return c.checkLifetime(claims, now) },
 		// Unlike an ID Token it needs no 'azp', which OpenID Connect Back-Channel Logout 1.0 Section 2.4 does not have.
 		func() error {
 			return checkTrustedAudience(claims, c.config.ClientID, c.config.TrustedAudiences, c.config.IDTokenEncryption.Alg != "")
