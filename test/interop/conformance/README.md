@@ -29,9 +29,25 @@ pages.
 
 `compose.yml` has the version of the suite, which is 5.3.6.
 
+## FAPI
+
+These plans use the options `WithRequireFAPI1` and `WithRequireFAPI2`, for the plain profile with OpenID Connect. The
+application also calls the API of the suite with its token:
+
+| Plan                       | Client authentication | Tokens bound with | Request           | Response        |
+| -------------------------- | --------------------- | ----------------- | ----------------- | --------------- |
+| `FAPI1Advanced`            | `private_key_jwt`     | Mutual TLS        | Signed            | `code id_token` |
+| `FAPI1AdvancedPushed`      | Mutual TLS            | Mutual TLS        | Signed and pushed | `code id_token` |
+| `FAPI1AdvancedJARM`        | `private_key_jwt`     | Mutual TLS        | Signed            | Signed `code`   |
+| `FAPI2SecurityProfileDPoP` | `private_key_jwt`     | DPoP              | Pushed            | `code`          |
+| `FAPI2SecurityProfileMTLS` | Mutual TLS            | Mutual TLS        | Pushed            | `code`          |
+| `FAPI2MessageSigning`      | `private_key_jwt`     | DPoP              | Signed and pushed | Signed `code`   |
+
 ## Settings
 
-The application in the test sets these, as the suite does not do what they are about. None of it is a violation:
+The application in the test sets these, as the suite does not do what they are about. None of it is a violation. The FAPI
+2.0 plans need none of them, and those of FAPI 1.0 only `AllowMissingIssuerParameter` and, unless the request is pushed,
+`AllowUndeclaredPKCE`:
 
 | Setting                       | Why                                                                                                                                                                                |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

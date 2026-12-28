@@ -38,5 +38,15 @@ func RandomSecret(t *testing.T) string {
 
 // PrivateKeySet returns the keys that a server signs with, which are only the given one.
 func PrivateKeySet(key *rsa.PrivateKey) *jose.JSONWebKeySet {
-	return &jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: key, KeyID: "server-sig", Algorithm: "RS256", Use: "sig"}}}
+	return KeySet(Key(key, "server-sig", "RS256", "sig"))
+}
+
+// Key returns a private or public key with what a key set says about it.
+func Key(key any, id, alg, use string) jose.JSONWebKey {
+	return jose.JSONWebKey{Key: key, KeyID: id, Algorithm: alg, Use: use}
+}
+
+// KeySet returns a set of the keys.
+func KeySet(keys ...jose.JSONWebKey) *jose.JSONWebKeySet {
+	return &jose.JSONWebKeySet{Keys: keys}
 }
