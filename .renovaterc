@@ -22,6 +22,7 @@
     "gomod",
     "github-actions",
     "dockerfile",
+    "docker-compose",
     "custom.regex"
   ],
   "customManagers": [
@@ -75,6 +76,13 @@
         "docker"
       ],
       "automerge": false
+    },
+    {
+      "description": "The tags of the conformance suite are release-v and the version.",
+      "matchPackageNames": [
+        "registry.gitlab.com/openid/conformance-suite{/,}**"
+      ],
+      "versioning": "regex:^release-v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
     },
     {
       "description": "The other modules use this module from its own directory.",

@@ -5,7 +5,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # Usage:
-#   lint.sh                  Run every linter.
+#   lint.sh                  Run the linters of the lint workflow. Scorecard and
+#                            trufflehog are left to lefthook.
 #   lint.sh shellcheck ...   Run shellcheck. With file args, those files are
 #                            linted verbatim (used by lefthook's staged path).
 #                            Otherwise, every tracked shell script is
@@ -34,17 +35,17 @@ discover_shell_files() {
   local shebang_re='^#!.*(ba|da|a|k|z)?sh([[:space:]]|$)'
   local f first
   {
-    git ls-files '*.sh'
-    git ls-files | while IFS= read -r f; do
+    git ls-files -z '*.sh'
+    git ls-files -z | while IFS= read -r -d '' f; do
       case "${f}" in
         *.sh) continue ;;
       esac
       [ -f "${f}" ] || continue
       if IFS= read -r first < "${f}" 2>/dev/null && [[ "${first}" =~ ${shebang_re} ]]; then
-        printf '%s\n' "${f}"
+        printf '%s\0' "${f}"
       fi
     done
-  } | sort -u
+  } | sort -zu
 }
 
 run_shellcheck() {
@@ -58,14 +59,15 @@ run_shellcheck() {
   if (( has_files )); then
     shellcheck "$@"
   else
-    local files
-    files=$(discover_shell_files)
-    if [ -z "${files}" ]; then
+    local file files=()
+    while IFS= read -r -d '' file; do
+      files+=("${file}")
+    done < <(discover_shell_files)
+    if [ ${#files[@]} -eq 0 ]; then
       echo "no shell files found" >&2
       return 1
     fi
-    # shellcheck disable=SC2086  # intentional word-splitting of the newline-separated file list
-    shellcheck "$@" ${files}
+    shellcheck "$@" "${files[@]}"
   fi
 }
 
@@ -127,8 +129,11 @@ run_scorecard() {
       | select(startswith("Warn: ")) | ltrimstr("Warn: ") | . as $detail
       | (capture("^(?<msg>.*): (?<path>[^ :]+):(?<line>[0-9]+)(-[0-9]+)?(?<extra>: .*)?$") // {msg: $detail, path: $anchor, line: "0"})
       | "\(.path):\([(.line | tonumber), 1] | max):1: [\($check)] \(.msg)\(.extra // "")"
-    ' "${out}")
-    if [ -n "${findings}" ]; then
+    ' "${out}" 2>"${err}")
+    rc=$?
+    if [ ${rc} -ne 0 ]; then
+      echo ".reviewdog.yml:1:1: the results of scorecard can't be read (exit ${rc}): $(head -n 1 "${err}")"
+    elif [ -n "${findings}" ]; then
       printf '%s\n' "${findings}"
       rc=1
     fi
