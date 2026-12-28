@@ -18,8 +18,7 @@
     "github-actions"
   ],
   "postUpdateOptions": [
-    "gomodTidy",
-    "gomodMassage"
+    "gomodTidy"
   ],
   "branchPrefix": "renovate-",
   "rebaseWhen": "conflicted",
