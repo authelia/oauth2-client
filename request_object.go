@@ -94,6 +94,7 @@ func (c *Client) checkRequestObjects(resolved *resolvedMetadata) error {
 		return fmt.Errorf("%w: a signed request object is required and none is configured", ErrMetadataUnsupported)
 	case requests == nil:
 		return nil
+	// OpenID Connect Core 1.0 Section 10.1: a signing algorithm which the server does not support is refused.
 	case !advertises(metadata.RequestObjectSigningAlgValuesSupported, string(requests.alg)):
 		return fmt.Errorf("%w: the request object signing algorithm is not advertised", ErrMetadataUnsupported)
 	}
@@ -115,6 +116,7 @@ func (c *Client) requestObjectParameters(state State, parameters, query url.Valu
 	}
 
 	// A server would take these of the endpoint in place of, or beside, the object.
+	// OpenID Connect Core 1.0 Section 6: the request and 'request_uri' parameters are never sent together.
 	query.Del(paramRequest)
 	query.Del(paramRequestURI)
 
@@ -145,6 +147,8 @@ func (c *Client) newRequestObject(state State, parameters url.Values, encrypter 
 			claims[name] = values
 		// These are JSON, and 'max_age' is a number.
 		case name == paramMaxAge || name == paramClaims || name == paramAuthorizationDetails:
+			// OpenID Connect Core 1.0 Section 5.5: the claims parameter is a JSON object inside the request object, not
+			// a string.
 			claims[name] = jsontext.Value(values[0])
 		default:
 			claims[name] = values[0]
@@ -158,6 +162,8 @@ func (c *Client) newRequestObject(state State, parameters url.Values, encrypter 
 		expires = state.ExpiresAt
 	}
 
+	// OpenID Connect Core 1.0 Section 6.1: the 'iss' claim is the client ID and the 'aud' claim is the issuer of the
+	// server.
 	claims[claimIssuer] = state.ClientID
 	claims[claimAudience] = state.Issuer
 	claims[claimIssuedAt] = jwt.NewNumericDate(state.CreatedAt)
@@ -186,6 +192,7 @@ func (c *Client) newRequestObject(state State, parameters url.Values, encrypter 
 		return object, nil
 	}
 
+	// OpenID Connect Core 1.0 Section 6.1: the request object is encrypted after it was signed.
 	encrypted, err := encrypter.Encrypt([]byte(object))
 	if err != nil {
 		return "", fmt.Errorf("failed to encrypt the request object: %w", err)
@@ -251,6 +258,9 @@ func newRequestEncrypter(set *jose.JSONWebKeySet, encryption Encryption) jose.En
 }
 
 func fitsEncryption(key jose.JSONWebKey, alg KeyManagementAlg) bool {
+	// OpenID Connect Core 1.0 Section 10.2: a key of the server is only used when it is meant for encryption.
+	// OpenID Connect Discovery 1.0 Section 3: a key whose 'use' is not for encryption does not encrypt a request
+	// object.
 	if (key.Use != "" && key.Use != keyUseEncryption) || (key.Algorithm != "" && key.Algorithm != string(alg)) || !key.Valid() {
 		return false
 	}

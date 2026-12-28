@@ -81,6 +81,7 @@ func NewHTTPClient(source TokenSource, opts ...HTTPClientOption) *http.Client {
 		opt(options)
 	}
 
+	// OAuth 2.0 Bearer Section 5.3, OAuth 2.1 Section 7.1.3.2: the default client validates the certificate of the API.
 	client := &http.Client{Timeout: defaultHTTPTimeout}
 
 	if options.base != nil {
@@ -106,6 +107,7 @@ func NewHTTPClient(source TokenSource, opts ...HTTPClientOption) *http.Client {
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		switch {
 		// ASVS v5.0.0-10.1.1: a redirect cannot take the token to another origin.
+		// OAuth 2.0 Bearer Section 5.3, OAuth 2.1 Section 7.1.3.1: a redirect cannot take the token to another origin.
 		case !sameOrigin(via[0].URL, req.URL):
 			return refuseRedirect("it is to another origin")
 		case next != nil:
@@ -146,6 +148,8 @@ func (t *tokenTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 
 	authorized := cloneRequest(req)
+	// OAuth 2.0 Bearer Section 2.1, OAuth 2.1 Section 5.1.1: the token is sent in the 'Authorization' header, and never
+	// in the URL.
 	authorized.Header.Set(headerAuthorization, tokenTypeBearer+" "+token.AccessToken)
 
 	return t.send(authorized)
@@ -186,6 +190,7 @@ func (t *tokenTransport) token(req *http.Request) (*Token, *DPoPKey, error) {
 	}
 
 	// ASVS v5.0.0-12.2.1: a token is only sent with TLS.
+	// OAuth 2.0 Bearer Section 5.3, OAuth 2.1 Section 7.1.3.3: a token is only sent with TLS.
 	if err := checkURL("request", req.URL.String(), t.allowLoopback); err != nil {
 		return nil, nil, err
 	}
@@ -204,6 +209,7 @@ func (t *tokenTransport) token(req *http.Request) (*Token, *DPoPKey, error) {
 	case token.TokenType == "" || strings.EqualFold(token.TokenType, tokenTypeBearer):
 		// A Bearer token with a thumbprint is one which the server did not bind, see [Config.AllowUnboundTokens].
 		return token, nil, nil
+	// OAuth 2.0 Section 7.1: a token of a type which is not known is not used.
 	case !strings.EqualFold(token.TokenType, tokenTypeDPoP):
 		return nil, nil, fmt.Errorf("%w: the token type is not supported", ErrResultInvalid)
 	}

@@ -110,6 +110,7 @@ func (c *Client) attemptForm(ctx context.Context, resolved *resolvedMetadata, au
 	now := c.config.Clock()
 
 	// Each attempt has its own form and header, so that nothing of the authentication of one reaches another.
+	// OAuth 2.0 Section 2.3, OAuth 2.1 Section 2.4: each request has only one method of client authentication.
 	request := &AuthRequest{
 		ClientID:      c.config.ClientID,
 		Issuer:        c.config.Issuer,
@@ -125,11 +126,15 @@ func (c *Client) attemptForm(ctx context.Context, resolved *resolvedMetadata, au
 	}
 
 	// ASVS v5.0.0-10.4.10: the client authenticates in every request to the server.
+	// OpenID Connect Core 1.0 Section 9: the client authenticates with the method which was configured.
+	// OAuth 2.0 Section 3.2.1, OAuth 2.1 Section 3.2.1: the client authenticates in every token request.
 	if err := auth.Authenticate(ctx, request); err != nil {
 		return nil, &authenticationError{err: fmt.Errorf("failed to authenticate the %s endpoint request: %w", endpoint, err)}
 	}
 
 	// ASVS v5.0.0-14.2.1: tokens and secrets are sent in the body, and never in the URL.
+	// OpenID Connect Core 1.0 Section 13.2: the parameters are sent form encoded in the body of a POST request.
+	// OAuth 2.0 Section 3.2, OAuth 2.1 Section 3.2: a token request is a POST.
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, strings.NewReader(request.Form.Encode()))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create the %s endpoint request: %w", endpoint, redactRequestError(err))

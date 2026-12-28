@@ -32,6 +32,9 @@ type httpClients struct {
 func newHTTPClients(base *http.Client, allowLoopback bool) httpClients {
 	if base == nil {
 		// ASVS v5.0.0-12.1.1, v5.0.0-12.3.2: the default transport uses TLS 1.2 or later and validates certificates.
+		// OpenID Connect Core 1.0 Section 16.17: the default client checks the TLS certificate of the server.
+		// OpenID Connect Discovery 1.0 Section 7.1: the default client checks the certificate of the server.
+		// OAuth 2.0 Section 10.9, OAuth 2.1 Section 1.5: the default client validates the certificate of the server.
 		base = &http.Client{Timeout: defaultHTTPTimeout}
 	}
 
@@ -42,6 +45,7 @@ func newHTTPClients(base *http.Client, allowLoopback bool) httpClients {
 
 	// ASVS v5.0.0-15.3.2: a credential or token is never sent on by a redirect.
 	credentialed.CheckRedirect = func(*http.Request, []*http.Request) error {
+		// OAuth 2.0 Bearer Section 5.3, OAuth 2.1 Section 7.1.3.1: a redirect cannot take a token to another party.
 		return refuseRedirect("redirects are not followed for requests which have credentials")
 	}
 
@@ -140,6 +144,9 @@ func checkURL(name, value string, allowLoopback bool) error {
 	if err == nil && parsed.Hostname() != "" {
 		switch parsed.Scheme {
 		// ASVS v5.0.0-12.2.1: only https is accepted, or http to a loopback host for tests.
+		// OpenID Connect Core 1.0 Section 16.17: a URL must use https, or http to a loopback host when that is allowed.
+		// OpenID Connect Discovery 1.0 Section 3: the URLs of the server must use the https scheme.
+		// OAuth 2.0 Section 10.8, OAuth 2.1 Section 1.5: credentials and tokens are not sent in the clear.
 		case schemeHTTPS:
 			return nil
 		case schemeHTTP:

@@ -124,6 +124,9 @@ func (b tokenBinding) check(tokenType string) error {
 		bearer, expected = bearer && b.allowUnbound, tokenTypeDPoP
 	}
 
+	// OpenID Connect Core 1.0 Section 3.1.3.3: the 'token_type' must be Bearer, in any case, or DPoP when a proof was
+	// sent.
+	// OAuth 2.0 Section 7.1, OAuth 2.1 Section 3.2.3: only a known token type is accepted, in any case.
 	if bearer || (b.thumbprint != "" && strings.EqualFold(tokenType, tokenTypeDPoP)) {
 		return nil
 	}
@@ -135,6 +138,7 @@ func parseTokenResponse(resp *httpResponse, requested []string, now time.Time, b
 	members, err := parseMembers(resp)
 
 	// A status which is not successful, or an error member at any status, is an error response.
+	// OAuth 2.0 Section 5.2, OAuth 2.1 Section 3.2.4: an error response gives no tokens.
 	if resp.Status/100 != 2 || members[paramError] != nil {
 		return nil, "", newServerError(EndpointToken, resp)
 	}
@@ -152,6 +156,8 @@ func parseTokenResponse(resp *httpResponse, requested []string, now time.Time, b
 		return nil, "", err
 	}
 
+	// OAuth 2.0 Section 5.1, OAuth 2.1 Section 3.2.3: without a scope in the response it is the one which was
+	// requested.
 	token = &Token{TokenType: tokenTypeBearer, Scopes: slices.Clone(requested), AuthorizationDetails: details, DPoPThumbprint: binding.thumbprint}
 
 	if idToken, err = token.apply(members, now, binding); err != nil {
@@ -204,6 +210,10 @@ func (t *Token) apply(members map[string]any, now time.Time, binding tokenBindin
 				t.Extra = map[string]any{}
 			}
 
+			// OpenID Connect Core 1.0 Section 3.1.3.3: a response parameter which is not known is kept, and is not an
+			// error.
+			// OAuth 2.0 Section 5.1, OAuth 2.1 Section 3.2.3: a member which is not known is not acted on, and is only
+			// kept for the caller.
 			t.Extra[name] = value
 		}
 
@@ -215,6 +225,7 @@ func (t *Token) apply(members map[string]any, now time.Time, binding tokenBindin
 	if tokenType, ok := texts[paramTokenType]; ok {
 		t.TokenType = tokenType
 	} else if !binding.allowMissing {
+		// OAuth 2.0 Section 5.1, OAuth 2.1 Section 3.2.3: the 'token_type' is required.
 		return "", fmt.Errorf("%w: the token response has no token_type, which needs Config.AllowMissingTokenType", ErrResponseInvalid)
 	}
 
@@ -223,6 +234,7 @@ func (t *Token) apply(members map[string]any, now time.Time, binding tokenBindin
 	}
 
 	t.AccessToken, t.RefreshToken = texts[paramAccessToken], texts[paramRefreshToken]
+	// OAuth 2.0 Section 5.1, OAuth 2.1 Section 3.2.3: a response without an access token is refused.
 	if t.AccessToken == "" {
 		return "", fmt.Errorf("%w: the token response has no access_token", ErrResponseInvalid)
 	}
@@ -308,6 +320,7 @@ func parseMembers(resp *httpResponse) (map[string]any, error) {
 	var members map[string]any
 
 	// This package matches member names exactly and refuses duplicates.
+	// OAuth 2.0 Section 3.2, OAuth 2.1 Section 3.2: a repeated member is refused.
 	if err := json.Unmarshal(resp.Body, &members); err != nil {
 		return nil, err
 	}
@@ -328,6 +341,7 @@ func parseFormMembers(body []byte) (map[string]any, error) {
 	members := make(map[string]any, len(values))
 
 	for name, value := range values {
+		// OAuth 2.0 Section 3.2, OAuth 2.1 Section 3.2: a repeated parameter is refused.
 		if len(value) != 1 {
 			return nil, ErrParameterRepeated
 		}

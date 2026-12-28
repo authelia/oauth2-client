@@ -17,6 +17,7 @@ import (
 // in which case [WithScopes] gives the scopes of this grant. An ID Token in the response is ignored. The grant is
 // only for confidential clients, so a client with [NoClientSecret] is refused with [ErrConfigInvalid].
 func (c *Client) ClientCredentials(ctx context.Context, opts ...GrantOption) (*Result, error) {
+	// OAuth 2.0 Section 4.4, OAuth 2.1 Section 4.2: only a confidential client can use this grant.
 	if slices.Contains(c.config.Auth.Methods(), methodNone) {
 		return nil, fmt.Errorf("%w: the client credentials grant requires a confidential client", ErrConfigInvalid)
 	}

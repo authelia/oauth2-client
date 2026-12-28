@@ -276,6 +276,8 @@ func (c *Client) decrypt(ctx context.Context, raw string, encryption Encryption)
 }
 
 func nestedJWS(plaintext []byte) (string, error) {
+	// OpenID Connect Core 1.0 Section 10: what was encrypted must be a signed JWT, so it was signed before it was
+	// encrypted.
 	if strings.Count(string(plaintext), ".") != 2 {
 		return "", fmt.Errorf("%w: what was encrypted is not a compact jws", ErrSignatureInvalid)
 	}
@@ -355,6 +357,7 @@ func (c *Client) checkIDTokenEncryption(metadata Metadata) error {
 func validateEncryption(config Config) error {
 	public := slices.Contains(config.Auth.Methods(), methodNone)
 
+	// OpenID Connect Core 1.0 Section 10.2: a public client cannot encrypt request objects with a client secret.
 	if config.RequestObjects != nil && config.RequestObjects.encryption.secret != nil && public {
 		return fmt.Errorf("%w: the request object encryption %s", ErrConfigInvalid, reasonPublicClientSecret)
 	}
@@ -381,6 +384,8 @@ func validateEncryption(config Config) error {
 
 		switch {
 		case reason != "":
+		// OpenID Connect Core 1.0 Section 10.2: a public client cannot use encryption with a client secret for
+		// responses.
 		case member.encryption.secret != nil && public:
 			reason = reasonPublicClientSecret
 		case member.encryption.secret != nil && !member.secret:
@@ -401,6 +406,7 @@ func validateEncryption(config Config) error {
 
 func unsupportedEncryption(encryption Encryption) string {
 	switch alg, enc := encryption.Alg, encryption.Enc; {
+	// OpenID Connect Dynamic Client Registration 1.0 Section 2: an 'enc' is not accepted without an 'alg'.
 	case alg == "":
 		return "has an enc and no alg"
 	case encryption.secret != nil:
@@ -428,6 +434,8 @@ func unsupportedEncryption(encryption Encryption) string {
 
 func defaultEncryption(encryption Encryption) Encryption {
 	if encryption.Alg != "" && encryption.Enc == "" && !slices.Contains(integratedEncryptionAlgs, encryption.Alg) {
+		// OpenID Connect Dynamic Client Registration 1.0 Section 2: 'A128CBC-HS256' is the default 'enc' when only an
+		// 'alg' is given.
 		encryption.Enc = defaultContentEncryption
 	}
 

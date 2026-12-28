@@ -84,6 +84,7 @@ func checkParameterName(reserved []string, name string) error {
 	switch {
 	case name == "":
 		return fmt.Errorf("%w: a parameter must have a name", ErrOptionInvalid)
+	// OAuth 2.0 Section 2.3, OAuth 2.1 Section 2.4: a caller cannot add a second client authentication.
 	case slices.Contains(reserved, name):
 		return fmt.Errorf("%w: the %s parameter cannot be set", ErrOptionInvalid, name)
 	}

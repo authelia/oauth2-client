@@ -149,7 +149,8 @@ func (a *authentication) settle(issuer string, openID bool) error {
 	// Without the 'openid' scope there is no ID Token to check, and the parameter is only sent.
 	a.required.login = openID && slices.Contains(strings.Fields(a.parameters[paramPrompt]), string(PromptLogin))
 
-	// The server must not treat this as an OpenID Connect request, so the end user would sign up and not be signed in.
+	// Initiating User Registration via OpenID Connect 1.0 Section 4.1: the server must not treat this as an OpenID Connect
+	// request, so the end user would sign up and not be signed in.
 	if !openID && slices.Contains(strings.Fields(a.parameters[paramPrompt]), string(PromptCreate)) {
 		return fmt.Errorf("%w: the %s value %s requires the openid scope", ErrOptionInvalid, paramPrompt, PromptCreate)
 	}
@@ -223,14 +224,18 @@ func (a *authentication) settleClaims(openID bool) error {
 	case len(acr.all()) > 0 && a.parameters[paramACRValues] != "":
 		// Section 5.5.1.1 leaves the behavior of the server unspecified.
 		return fmt.Errorf("%w: the %s parameter requests values of acr, which %s does too", ErrOptionInvalid, paramClaims, paramACRValues)
+	// OpenID Connect Core 1.0 Section 5.5.1: only one value of the 'sub' claim can be requested.
 	case len(subjects) > 1 || slices.Contains(subjects, ""):
 		return fmt.Errorf("%w: the %s parameter must request no more than one sub, which is not empty", ErrOptionInvalid, paramClaims)
 	}
 
 	if acr != nil && acr.Essential {
+		// OpenID Connect Core 1.0 Section 5.5.1.1: the values of an essential 'acr' request are kept, to check the ID
+		// Token against them.
 		a.required.acr = acr.all()
 	}
 
+	// OpenID Connect Core 1.0 Section 2: an essential request for 'auth_time' makes the claim required in the ID Token.
 	a.required.authTime = request.IDToken.AuthTime != nil && request.IDToken.AuthTime.Essential
 	a.required.subject = strings.Join(subjects, "")
 	a.requested = readRequestedClaims(value)
@@ -264,6 +269,7 @@ func (a *authentication) requestACR(claimsSupported bool) (err error) {
 	}
 
 	if !claimsSupported {
+		// OpenID Connect Core 1.0 Section 3.1.2.1: the 'acr_values' are separated by spaces, in order of preference.
 		a.parameters[paramACRValues] = strings.Join(a.requiredACR, " ")
 
 		return nil
@@ -299,6 +305,7 @@ func addEssentialACR(value string, acr []string) (string, error) {
 		requested[name] = member
 	}
 
+	// OpenID Connect Core 1.0 Section 5.5.1.1: the 'acr' claim is requested as essential, with the accepted values.
 	requested[ClaimACR] = map[string]any{memberEssential: true, memberValues: acr}
 	request[paramIDToken] = requested
 

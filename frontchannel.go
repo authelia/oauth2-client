@@ -84,6 +84,7 @@ func FrontChannelLogoutFromValues(parameters url.Values) (FrontChannelLogout, er
 
 	logout := FrontChannelLogout{Issuer: parameters.Get(paramIssuer), SessionID: parameters.Get(paramSessionID)}
 
+	// OpenID Connect Front-Channel Logout 1.0 Section 2: if either of 'iss' and 'sid' is included, both must be.
 	if (logout.Issuer == "") != (logout.SessionID == "") {
 		return FrontChannelLogout{}, fmt.Errorf("%w: the request must have both the %s and %s parameters or neither",
 			ErrFrontChannelLogoutInvalid, paramIssuer, paramSessionID)

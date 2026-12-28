@@ -191,6 +191,7 @@ func (c *Client) checkResult(result *Result) error {
 	case result.Version != result.formatVersion():
 		reason = reasonVersion
 	// ASVS v5.0.0-10.1.1: a token is only sent to the server which issued it.
+	// OAuth 2.0 Section 10.4, OAuth 2.1 Section 4.3: a refresh token is only sent to the server which issued it.
 	case result.Issuer != c.config.Issuer:
 		reason = reasonIssuer
 	case result.ClientID != c.config.ClientID:

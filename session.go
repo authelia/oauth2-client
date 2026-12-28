@@ -34,6 +34,7 @@ type SessionCheck struct {
 // The session state must be from a login with this client. That of another is not noticed here, and the server then answers
 // 'changed'.
 func (c *Client) SessionCheck(ctx context.Context, sessionState string) (*SessionCheck, error) {
+	// OpenID Connect Session Management 1.0 Section 4: a session state which is not valid is not used.
 	if sessionState == "" || strings.Contains(sessionState, " ") {
 		return nil, ErrSessionStateInvalid
 	}
@@ -48,15 +49,19 @@ func (c *Client) SessionCheck(ctx context.Context, sessionState string) (*Sessio
 		return nil, fmt.Errorf("%w: there is no %s", ErrEndpointMissing, metadataCheckSessionIframe)
 	}
 
+	// OpenID Connect Session Management 1.0 Section 3.3: the URL of the frame of the server must use the https scheme.
 	if err = checkURL(metadataCheckSessionIframe, iframe, c.config.AllowInsecureLoopback); err != nil {
 		return nil, err
 	}
 
+	// OpenID Connect Session Management 1.0 Section 3.1: the message is the client ID, a space and the session state.
 	return &SessionCheck{IframeURL: iframe, Message: c.config.ClientID + " " + sessionState}, nil
 }
 
 func readSessionState(parameters url.Values) string {
 	values := parameters[paramSessionState]
+	// OpenID Connect Session Management 1.0 Section 2: a session state must not have a space, and one which does is not
+	// used.
 	if len(values) != 1 || strings.Contains(values[0], " ") {
 		return ""
 	}

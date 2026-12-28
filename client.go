@@ -221,7 +221,8 @@ type Config struct {
 	// DisableNonce sends no 'nonce' in an OpenID Connect authentication request, for a server which does not support it. It
 	// is what binds the ID Token to the login, so without it only PKCE stops a stolen code from being used in another one.
 	// So NewClient refuses it with AllowUndeclaredPKCE, as [ErrConfigInvalid], and [Client.Authorize] refuses it with
-	// [WithImplicitFlow] and [WithHybridFlow], which must have a nonce, as [ErrOptionInvalid].
+	// [WithImplicitFlow] and [WithHybridFlow], as [ErrOptionInvalid]: all of their response types but 'code token' must have
+	// a nonce.
 	//
 	// State.NonceDisabled records it for the callback, which refuses a State without a nonce that does not say so, one
 	// that does when this is false, and an ID Token which has a nonce although none was sent.
@@ -581,6 +582,8 @@ func validateConfig(config Config) error {
 func validateReplacedProtections(config Config) error {
 	switch {
 	// ASVS v5.0.0-10.2.2: a response at a shared redirect URI must name its issuer, against a mix-up attack.
+	// RFC 9700 Section 4.4.2, OAuth 2.1 Section 2.3.4: issuers can only share a redirect URI when each response names
+	// its issuer.
 	case config.SharedRedirectURI && !checksIssuer(config, config.ResponseMode):
 		return fmt.Errorf("%w: Config.SharedRedirectURI needs a signed response mode with Config.AllowMissingIssuerParameter", ErrConfigInvalid)
 	// ASVS v5.0.0-10.5.1: without a nonce it is PKCE which prevents the replay, so one of them must be there.
@@ -618,6 +621,9 @@ func validateURLs(config Config) error {
 	}
 
 	// The characters are searched for because parsing does not keep an empty fragment.
+	// OpenID Connect Core 1.0 Section 2: an issuer has no query or fragment.
+	// OpenID Connect Discovery 1.0 Section 3: the issuer must not have a query or fragment.
+	// RFC 9207 Section 2: an issuer identifier has no query or fragment.
 	if strings.ContainsAny(config.Issuer, "?#") {
 		return fmt.Errorf("%w: the issuer must not have a query or fragment", ErrConfigInvalid)
 	}

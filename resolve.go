@@ -165,6 +165,8 @@ func (c *Client) discoveryWork(now time.Time) (work func(context.Context) (*know
 	}
 
 	settle = func(latest *knownMetadata, err error) {
+		// OpenID Connect Discovery 1.0 Section 4.3: a document which fails a check is not used, and what was known
+		// before is kept.
 		if err == nil {
 			c.resolved.Store(latest)
 
@@ -250,6 +252,7 @@ func (c *Client) fetchMetadata(ctx context.Context) (*httpResponse, error) {
 		return nil, fmt.Errorf("%w: %w", ErrDiscoveryFailed, err)
 	}
 
+	// OpenID Connect Discovery 1.0 Section 4.1: the document is requested with a GET at the well-known path.
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, location, nil)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrDiscoveryFailed, redactRequestError(err))
@@ -259,11 +262,13 @@ func (c *Client) fetchMetadata(ctx context.Context) (*httpResponse, error) {
 	// The lifetime is kept here, so a cache on the way must check that its copy is current.
 	req.Header.Set(headerCacheControl, cacheNoCache)
 
+	// RFC 9700 Section 2.6: the client configures itself with the metadata of the server.
 	response, err := doRequest(c.fetching, req, limitDiscovery, false)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrDiscoveryFailed, err)
 	}
 
+	// OpenID Connect Discovery 1.0 Section 4.2: only a response with the status 200 is a successful one.
 	if response.Status != http.StatusOK {
 		return nil, fmt.Errorf("%w: %w", ErrDiscoveryFailed, &ServerError{Endpoint: EndpointDiscovery, StatusCode: response.Status})
 	}
@@ -278,6 +283,8 @@ func (c *Client) parseMetadata(document []byte) (metadata Metadata, err error) {
 	}
 
 	// ASVS v5.0.0-10.5.3: the issuer of the metadata must be exactly the configured one.
+	// OpenID Connect Discovery 1.0 Section 4.3: the issuer of the document must be identical to the one it was
+	// requested for.
 	if metadata.Issuer != c.config.Issuer {
 		return metadata, fmt.Errorf("%w: %w: the discovery document is for another issuer", ErrDiscoveryFailed, ErrIssuerMismatch)
 	}
@@ -336,6 +343,8 @@ func decodeMetadata(document []byte) (metadata Metadata, booleans []string, err 
 	))
 
 	// The error is not kept as it may quote the document.
+	// OpenID Connect Discovery 1.0 Section 5: member names are compared by code points, without normalization or
+	// folding of case.
 	if json.Unmarshal(document, &metadata, members) != nil {
 		return Metadata{}, nil, ErrResponseInvalid
 	}
@@ -420,6 +429,8 @@ func parseHeaderSeconds(value string) (seconds time.Duration, ok bool) {
 
 func discoveryURL(issuer string, mode DiscoveryMode) (string, error) {
 	if mode == DiscoveryOpenID {
+		// OpenID Connect Discovery 1.0 Section 4.1: a terminating '/' of the issuer is removed before the well-known
+		// path is appended.
 		return strings.TrimSuffix(issuer, "/") + wellKnownOpenID, nil
 	}
 
@@ -564,6 +575,8 @@ func (c *Client) checkCapabilities(metadata Metadata) error {
 		advertised []string
 		required   []string
 	}{
+		// RFC 7636 Section 7.2, OAuth 2.1 Section 7.10: a server which lists methods without 'S256' is refused, and no
+		// weaker one is used.
 		{"code challenge method", metadata.CodeChallengeMethodsSupported, []string{challengeMethodS256}},
 		{"userinfo signing algorithm", metadata.UserInfoSigningAlgValuesSupported, nonEmpty(string(c.config.UserInfoSigningAlg))},
 		{"response mode", metadata.ResponseModesSupported, nonEmpty(responseMode)},
@@ -629,6 +642,8 @@ func selectSigningAlg(purpose string, configured SigningAlg, permitted []Signing
 		}
 
 		return "", notAdvertised(purpose+" signing algorithm", advertised, string(configured))
+	// OpenID Connect Dynamic Client Registration 1.0 Section 2: 'RS256' is the default algorithm of ID Tokens, so it is
+	// preferred when none is configured.
 	case slices.Contains(permitted, SigningAlgRS256) && advertises(advertised, string(SigningAlgRS256)):
 		return SigningAlgRS256, nil
 	default:

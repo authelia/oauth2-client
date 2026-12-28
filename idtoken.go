@@ -133,9 +133,9 @@ func (o IDTokenOptions) GoString() string {
 	return o.String()
 }
 
-// ValidateIDToken verifies the signature of an ID Token and validates its claims, following OpenID Connect Core 1.0
-// Section 3.1.3.7. The token must be a compact JWS signed with the algorithm selected for the authorization server, by one of
-// its keys, or with [Config.IDTokenMAC] by the client secret. With [Config.IDTokenEncryption] it must be a compact JWE with
+// ValidateIDToken verifies the signature of an ID Token and validates its claims, following
+// OpenID Connect Core 1.0 Section 3.1.3.7. The token must be a compact JWS signed with the algorithm selected for the
+// authorization server, by one of its keys, or with [Config.IDTokenMAC] by the client secret. With [Config.IDTokenEncryption] it must be a compact JWE with
 // that JWS inside, and otherwise it must not be encrypted.
 //
 // A token with an audience besides the client is refused, unless [Config.TrustedAudiences] has it and the 'azp' claim
@@ -169,6 +169,8 @@ func (c *Client) validateIDToken(ctx context.Context, raw string, opts IDTokenOp
 	}
 
 	if c.config.IDTokenEncryption.Alg != "" {
+		// OpenID Connect Core 1.0 Section 3.1.3.7: the ID Token is decrypted when encryption was agreed, and one which
+		// is not encrypted is refused.
 		if raw, err = c.decrypt(ctx, raw, c.config.IDTokenEncryption); err != nil {
 			return nil, refusedIDToken(err)
 		}
@@ -188,6 +190,8 @@ func refusedIDToken(err error) error {
 
 func (c *Client) idTokenClaims(ctx context.Context, resolved *resolvedMetadata, raw string, opts IDTokenOptions, first func(Claims) error) (Claims, error) {
 	// ASVS v5.0.0-6.8.2: no claim is read before the signature is verified.
+	// OpenID Connect Core 1.0 Section 3.1.3.7: the signature is always verified, also when the ID Token came from the
+	// token endpoint.
 	payload, typ, err := c.verifyIDTokenJWS(ctx, resolved, raw, opts.direct)
 	if err != nil {
 		return nil, err
@@ -236,6 +240,8 @@ func checkTokenKind(typ string, claims Claims) error {
 
 	events, _ := claims[claimEvents].(map[string]any)
 
+	// OpenID Connect Back-Channel Logout 1.0 Section 4.1: a Logout Token is not accepted as an ID Token, by its
+	// 'events' claim.
 	if _, ok := events[eventBackChannelLogout]; ok {
 		return claimError(claimEvents, "is that of a logout token")
 	}
@@ -284,6 +290,8 @@ func claimError(name, reason string) error {
 }
 
 func checkIssuer(claims Claims, expected string) error {
+	// OpenID Connect Core 1.0 Section 3.1.3.7: the 'iss' claim must be exactly the configured issuer.
+	// OpenID Connect Discovery 1.0 Section 4.3: the 'iss' claim must be identical to the issuer of the metadata.
 	if actual := claims.Issuer(); actual != expected {
 		return claimError(claimIssuer, fmt.Sprintf("%q is not %q", SanitizeServerText(actual), expected))
 	}
@@ -301,6 +309,7 @@ func (c *Client) checkIDTokenIssuer(claims Claims) error {
 }
 
 func checkSubject(claims Claims) error {
+	// OpenID Connect Core 1.0 Section 2: the 'sub' claim is required and cannot be longer than 255 bytes.
 	if subject := claims.Subject(); subject == "" || len(subject) > maxSubjectBytes {
 		return claimError(ClaimSubject, "is not a string of 1 to 255 bytes")
 	}
@@ -310,6 +319,7 @@ func checkSubject(claims Claims) error {
 
 func checkAudienceContains(claims Claims, clientID string) error {
 	audience, ok := claims.Audience()
+	// OpenID Connect Core 1.0 Section 3.1.3.7: the 'aud' claim must contain the client ID.
 	if !ok || !slices.Contains(audience, clientID) {
 		return claimError(claimAudience, fmt.Sprintf("does not contain the client id %q", clientID))
 	}
@@ -322,6 +332,7 @@ func checkAudience(claims Claims, clientID string, trusted []string, encrypted b
 		return err
 	}
 
+	// OpenID Connect Core 1.0 Section 3.1.3.7: the 'azp' claim must be the client ID when there are several audiences.
 	if audience, _ := claims.Audience(); len(audience) > 1 && claims.String(claimAuthorizedParty) != clientID {
 		return claimError(claimAuthorizedParty, fmt.Sprintf("is not the client id %q, and there are other audiences", clientID))
 	}
@@ -338,6 +349,7 @@ func checkTrustedAudience(claims Claims, clientID string, trusted []string, encr
 
 	for _, other := range audience {
 		switch {
+		// OpenID Connect Core 1.0 Section 3.1.3.7: an audience which the client does not trust is refused.
 		case other == clientID, slices.Contains(trusted, other):
 		case encrypted:
 			return claimError(claimAudience, "has an audience which is not trusted")
@@ -367,6 +379,7 @@ func checkExpiry(claims Claims, now time.Time, leeway time.Duration) error {
 	switch {
 	case !ok:
 		return claimError(claimExpiry, "is not a numeric date")
+	// OpenID Connect Core 1.0 Section 3.1.3.7: the current time must be before the 'exp' claim, with a small leeway.
 	case !now.Add(-leeway).Before(expiry):
 		return claimError(claimExpiry, "has passed")
 	}
@@ -380,6 +393,7 @@ func checkIssuedAt(claims Claims, now time.Time, leeway time.Duration) (time.Tim
 	switch {
 	case !ok:
 		return time.Time{}, claimError(claimIssuedAt, "is not a numeric date")
+	// OpenID Connect Core 1.0 Section 3.1.3.7: an 'iat' claim in the future is refused.
 	case issued.After(now.Add(leeway)):
 		return time.Time{}, claimError(claimIssuedAt, "is in the future")
 	}
@@ -406,6 +420,8 @@ func checkNotBefore(claims Claims, now time.Time, leeway time.Duration) error {
 
 func checkNonce(claims Claims, expected string) error {
 	// ASVS v5.0.0-11.2.4: secrets are compared in constant time.
+	// OpenID Connect Core 1.0 Section 3.1.3.7: the nonce claim must be the nonce which was sent.
+	// RFC 9700 Section 4.5.3.2: the 'nonce' of the ID Token must be that of the request, against an injected code.
 	if expected != "" && subtle.ConstantTimeCompare([]byte(claims.String(claimNonce)), []byte(expected)) != 1 {
 		return claimError(claimNonce, "is absent or does not match")
 	}
@@ -414,6 +430,7 @@ func checkNonce(claims Claims, expected string) error {
 }
 
 func checkUnaskedNonce(claims Claims, refused bool) error {
+	// OpenID Connect Core 1.0 Section 2: a nonce claim is refused when no nonce was sent.
 	if value := claims[claimNonce]; refused && value != nil && value != "" {
 		return claimError(claimNonce, "is there although none was sent")
 	}
@@ -430,6 +447,7 @@ func checkAccessTokenHash(claims Claims, alg SigningAlg, accessToken string) err
 	case ok && hash != "" && accessToken == "":
 		return claimError(claimAccessTokenHash, "cannot be checked without an access token")
 	default:
+		// OpenID Connect Core 1.0 Section 3.1.3.8: an 'at_hash' claim must match the access token.
 		return checkTokenHash(claims, claimAccessTokenHash, alg, accessToken)
 	}
 }
@@ -443,6 +461,7 @@ func checkTokenHash(claims Claims, claim string, alg SigningAlg, token string) e
 		return claimError(claim, "is not a non-empty string")
 	case !supported:
 		return claimError(claim, "cannot be checked with the signing algorithm")
+	// RFC 9700 Section 4.6.1: a token which the ID Token was not issued with is refused, against an injected token.
 	case subtle.ConstantTimeCompare([]byte(hash), []byte(expected)) != 1:
 		return claimError(claim, "does not match the value which it was issued with")
 	}
@@ -453,6 +472,7 @@ func checkTokenHash(claims Claims, claim string, alg SigningAlg, token string) e
 func tokenHash(alg SigningAlg, token string) (string, bool) {
 	var sum []byte
 
+	// OpenID Connect Core 1.0 Section 3.1.3.6: the hash algorithm is that of the signing algorithm of the ID Token.
 	switch alg {
 	case SigningAlgRS256, SigningAlgPS256, SigningAlgES256, SigningAlgHS256:
 		digest := sha256.Sum256([]byte(token))
@@ -460,6 +480,8 @@ func tokenHash(alg SigningAlg, token string) (string, bool) {
 	case SigningAlgRS384, SigningAlgPS384, SigningAlgES384, SigningAlgHS384:
 		digest := sha512.Sum384([]byte(token))
 		sum = digest[:]
+	// OpenID Connect Token Hash Algorithm Implementer's Guide 1.0 Section 2: Ed25519 uses SHA-512, and no other EdDSA
+	// curve is supported.
 	case SigningAlgRS512, SigningAlgPS512, SigningAlgES512, SigningAlgHS512, SigningAlgEdDSA, SigningAlgEd25519:
 		digest := sha512.Sum512([]byte(token))
 		sum = digest[:]
@@ -469,6 +491,7 @@ func tokenHash(alg SigningAlg, token string) (string, bool) {
 		return "", false
 	}
 
+	// OpenID Connect Core 1.0 Section 3.1.3.6: the value is the left-most half of the hash, encoded with base64url.
 	return base64.RawURLEncoding.EncodeToString(sum[:len(sum)/2]), true
 }
 
@@ -486,13 +509,19 @@ func (c *Client) checkAuthTime(claims Claims, opts IDTokenOptions, now time.Time
 			return nil
 		}
 
+		// OpenID Connect Core 1.0 Section 2: the 'auth_time' claim must be a number, and be there when 'max_age' or an
+		// essential claim requires it.
 		return claimError(ClaimAuthTime, "is not a numeric date")
 	}
 
 	switch {
+	// OpenID Connect Core 1.0 Section 3.1.3.7: an authentication which is older than the requested 'max_age' is
+	// refused.
 	case bounded && authenticated.Before(opts.AuthTimeNotBefore.Add(-c.config.Leeway)):
 		return &unmetError{err: claimError(ClaimAuthTime, "is too long ago"), reason: ErrAuthenticationTooOld}
 	// ASVS v5.0.0-7.6.1: a server which was asked to authenticate the end user again, and shows that it did not, is refused.
+	// OpenID Connect Core 1.0 Section 3.1.2.3: 'prompt=login' must have authenticated the end user again, so an earlier
+	// 'auth_time' is refused.
 	case !opts.loginRequested.IsZero() && !c.config.AllowIgnoredLoginPrompt && authenticated.Before(opts.loginRequested.Add(-c.config.Leeway)):
 		return &unmetError{err: claimError(ClaimAuthTime, "is before the login which was requested"), reason: ErrAuthenticationTooOld}
 	case (bounded || !c.config.AllowInvalidAuthTime) && authenticated.After(now.Add(c.config.Leeway)):
@@ -503,6 +532,7 @@ func (c *Client) checkAuthTime(claims Claims, opts IDTokenOptions, now time.Time
 }
 
 func checkRequiredSubject(claims Claims, required string) error {
+	// OpenID Connect Core 1.0 Section 3.1.2.2: an ID Token for another end user than the requested one is refused.
 	if required != "" && claims.Subject() != required {
 		return claimError(ClaimSubject, "is not the required value")
 	}
@@ -515,6 +545,7 @@ func checkACR(claims Claims, required []string) error {
 		return nil
 	}
 
+	// OpenID Connect Core 1.0 Section 3.1.3.7: the 'acr' claim must be one of the values which the caller requires.
 	if acr := claims.ACR(); acr == "" || !slices.Contains(required, acr) {
 		return &unmetError{err: claimError(ClaimACR, "is not one of the required values"), reason: ErrACRUnmet}
 	}

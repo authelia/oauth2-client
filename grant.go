@@ -168,6 +168,7 @@ func (c *Client) grantResult(ctx context.Context, resolved *resolvedMetadata, op
 		return result, nil
 	}
 
+	// OpenID Connect Core 1.0 Section 2: these grants send no nonce, so an ID Token which has one answers another login.
 	validation := options.required.idTokenOptions(IDTokenOptions{SkipNonce: true, noNonce: true, AccessToken: token.AccessToken, direct: true}, options.requested)
 
 	if result.IDToken, err = c.ValidateIDToken(ctx, idToken, validation); err != nil {

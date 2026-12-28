@@ -60,6 +60,7 @@ func (c *Clients) Get(issuer, clientID string) (client *Client, ok bool) {
 // been removed since. Nothing else of the state is checked, which Callback does.
 func (c *Clients) ForState(state State) (*Client, error) {
 	// ASVS v5.0.0-10.2.2: the client is that of the request, and never one which the response names.
+	// RFC 9700 Section 4.4.2, OAuth 2.1 Section 7.15: the code is only sent to the issuer of the request.
 	client, ok := c.Get(state.Issuer, state.ClientID)
 	if !ok {
 		return nil, fmt.Errorf("%w: there is no client with its issuer and client id", ErrStateInvalid)

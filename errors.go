@@ -261,6 +261,8 @@ func (e *ServerError) Error() (message string) {
 // Is reports whether the error is [ErrAuthenticationUnmet], which those of the codes 'unmet_authentication_requirements' and
 // 'insufficient_user_authentication' are.
 func (e *ServerError) Is(target error) bool {
+	// OpenID Connect Core Error Code unmet_authentication_requirements Section 1: the code is reported as an
+	// authentication which did not meet the request.
 	return target == ErrAuthenticationUnmet &&
 		(e.Code == errorUnmetAuthenticationRequirements || e.Code == errorInsufficientUserAuthentication)
 }
@@ -284,6 +286,7 @@ func (e *unmetError) Unwrap() []error {
 // result to 256 runes, appending '...' when it does.
 func SanitizeServerText(value string) (sanitized string) {
 	// ASVS v5.0.0-16.4.1: text of a server cannot forge a line of a log.
+	// OAuth 2.0 Section 10.14, OAuth 2.1 Section 7.12: text which was received is sanitized.
 	sanitized = strings.Map(func(r rune) rune {
 		if isUnsafeRune(r) {
 			return -1

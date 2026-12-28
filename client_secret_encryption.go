@@ -21,8 +21,8 @@ type clientSecretKey struct {
 	key []byte
 }
 
-// NewClientSecretEncryption returns an [Encryption] whose key is derived from the client secret, OpenID Connect Core 1.0
-// Section 10.2, for the algorithms which the client is registered with. It is for [Config.IDTokenEncryption],
+// NewClientSecretEncryption returns an [Encryption] whose key is derived from the client secret,
+// OpenID Connect Core 1.0 Section 10.2, for the algorithms which the client is registered with. It is for [Config.IDTokenEncryption],
 // [Config.UserInfoEncryption], [Config.AuthorizationEncryption] and [WithRequestEncryption], which then need neither
 // [Config.DecryptionKeys] nor a key of the server. RFC 9701 defines no such key, so [Config.IntrospectionEncryption]
 // refuses it, and a public client must not use it.
@@ -63,6 +63,8 @@ func NewClientSecretEncryption(clientSecret string, alg KeyManagementAlg, enc Co
 }
 
 func deriveClientSecretKey(clientSecret string, size int) []byte {
+	// OpenID Connect Core 1.0 Section 10.2: the key is the left-most bits of the SHA-2 hash of the client secret which
+	// its size calls for.
 	switch {
 	case size <= sha256.Size:
 		sum := sha256.Sum256([]byte(clientSecret))

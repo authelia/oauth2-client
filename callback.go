@@ -130,6 +130,9 @@ func (c *Client) checkCallback(state State, mode ResponseMode, opts []CallbackOp
 		return err
 	}
 
+	// OpenID Connect Core 1.0 Section 3.1.2.5: the response must have come in the response mode of the request.
+	// OAuth 2.0 Multiple Response Types 1.0 Section 2.1: a response is only accepted by the response mode of the
+	// request.
 	if mode != state.ResponseMode.delivery() {
 		return ErrResponseModeMismatch
 	}
@@ -169,6 +172,7 @@ func (c *Client) finishCallback(ctx context.Context, state State, parameters url
 		return result, nil
 	}
 
+	// OpenID Connect Core 1.0 Section 3.1.3.3: a token response of an OpenID Connect login must have an ID Token.
 	if idToken == "" {
 		return nil, fmt.Errorf("%w: the token response has none", ErrIDTokenMissing)
 	}
@@ -250,6 +254,8 @@ func (c *Client) checkState(state State) error {
 	case state.Version != state.formatVersion():
 		reason = reasonVersion
 	// ASVS v5.0.0-10.1.2: a response is only accepted for a request of this client to this server, until it expires.
+	// RFC 9700 Section 4.4.2, OAuth 2.1 Section 2.3.4: a response is only processed for the issuer which the request
+	// was sent to.
 	case state.Issuer != c.config.Issuer:
 		reason = reasonIssuer
 	case state.ClientID != c.config.ClientID:
@@ -293,6 +299,7 @@ func (c *Client) requiresIssuer() bool {
 func checkSingleParameters(parameters url.Values) error {
 	// ASVS v5.0.0-15.3.7: a repeated parameter is refused, and not chosen from.
 	for _, name := range singleParameters {
+		// OAuth 2.0 Section 3.1, OAuth 2.1 Section 3.1: a repeated parameter is refused.
 		if len(parameters[name]) > 1 {
 			return fmt.Errorf("%w: %s", ErrParameterRepeated, name)
 		}
@@ -307,6 +314,8 @@ func (c *Client) checkResponse(state State, parameters url.Values) (answer autho
 	}
 
 	// ASVS v5.0.0-10.2.1: the 'state' is always checked, before the code is sent.
+	// OpenID Connect Core 1.0 Section 3.1.2.7: the state of the response must be that of the request.
+	// OAuth 2.0 Section 10.12, OAuth 2.1 Section 2.3.3: the 'state' must be that of the request.
 	if subtle.ConstantTimeCompare([]byte(parameters.Get(paramState)), []byte(state.State)) != 1 {
 		return answer, ErrStateMismatch
 	}
@@ -316,10 +325,13 @@ func (c *Client) checkResponse(state State, parameters url.Values) (answer autho
 	switch issuer := parameters.Get(paramIssuer); {
 	case issuer == "" && (state.IssuerRequired || c.requiresIssuer()):
 		return answer, ErrIssuerMissing
+	// RFC 9700 Section 4.4.2.1, OAuth 2.1 Section 7.15.1: a response of another issuer ends the flow.
 	case issuer != "" && issuer != c.config.Issuer:
 		return answer, ErrIssuerMismatch
 	}
 
+	// OpenID Connect Core 1.0 Section 3.1.2.6: an error response is returned as an error, after its state was checked.
+	// OAuth 2.0 Section 4.1.2.1, OAuth 2.1 Section 4.1.2.1: an error response ends the flow, and no code is sent.
 	if parameters.Get(paramError) != "" {
 		serverError := &ServerError{
 			Endpoint:    EndpointAuthorization,
@@ -330,6 +342,8 @@ func (c *Client) checkResponse(state State, parameters url.Values) (answer autho
 		}
 
 		if requestedOpenID(state) {
+			// OpenID Connect Session Management 1.0 Section 2: an error response should have a session state too, which
+			// is read.
 			serverError.SessionState = readSessionState(parameters)
 		}
 
@@ -369,10 +383,13 @@ func (c *Client) exchangeCode(ctx context.Context, state State, code string) (to
 	}
 
 	// ASVS v5.0.0-10.4.6: the code is only sent with the code verifier of the request.
+	// OpenID Connect Core 1.0 Section 3.1.3.1: the code is exchanged with the 'authorization_code' grant.
 	form := url.Values{
-		paramGrantType:    {grantTypeAuthorizationCode},
-		paramCode:         {code},
-		paramRedirectURI:  {state.RedirectURI},
+		paramGrantType: {grantTypeAuthorizationCode},
+		paramCode:      {code},
+		// OAuth 2.0 Section 4.1.3: the redirect URI is exactly that of the authorization request.
+		paramRedirectURI: {state.RedirectURI},
+		// RFC 7636 Section 4.5, OAuth 2.1 Section 4.1.3: the code verifier of the request is sent with the code.
 		paramCodeVerifier: {state.CodeVerifier},
 	}
 
@@ -397,6 +414,7 @@ func CallbackParameters(r *http.Request) (ResponseMode, url.Values, error) {
 	switch r.Method {
 	case http.MethodGet:
 		return parseCallback(ResponseModeQuery, r.URL.RawQuery)
+	// OAuth 2.0 Form Post Response Mode 1.0 Section 2: the parameters are read from the body of a POST.
 	case http.MethodPost:
 		body, err := readFormPost(r)
 		if err != nil {
@@ -428,10 +446,12 @@ func CallbackFragment(fragment string) (ResponseMode, url.Values, error) {
 		return "", nil, fmt.Errorf("%w: the fragment has a '#'", ErrResponseInvalid)
 	}
 
+	// OpenID Connect Core 1.0 Section 3.2.2.7: the parameters are read from the fragment which the browser passed on.
 	return parseCallback(ResponseModeFragment, fragment)
 }
 
 func readFormPost(r *http.Request) (string, error) {
+	// OAuth 2.0 Form Post Response Mode 1.0 Section 2: the body must have the encoding of a form.
 	if !isForm(r) {
 		return "", fmt.Errorf("%w: the content type of the authorization response must be %s", ErrResponseInvalid, contentTypeForm)
 	}
@@ -468,6 +488,7 @@ func readFormBody(r *http.Request) ([]byte, error) {
 }
 
 func parseCallback(mode ResponseMode, encoded string) (ResponseMode, url.Values, error) {
+	// RFC 9207 Section 2.4: the 'iss' parameter is decoded before it is compared.
 	parameters, err := url.ParseQuery(encoded)
 	if err != nil {
 		// The error is not included as it may quote a parameter.

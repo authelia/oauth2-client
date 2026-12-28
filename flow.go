@@ -50,9 +50,12 @@ func (f flow) codeOnly() bool {
 
 func (f flow) defaultMode() ResponseMode {
 	if f.codeOnly() {
+		// OAuth 2.0 Multiple Response Types 1.0 Section 2.1: the default response mode of 'code' is the query.
 		return ResponseModeQuery
 	}
 
+	// OAuth 2.0 Multiple Response Types 1.0 Section 5: the default response mode of the other response types is the
+	// fragment.
 	return ResponseModeFragment
 }
 
@@ -96,6 +99,7 @@ func WithHybridFlow(responseType HybridResponseType) AuthorizeOption {
 
 func flowOption(responseType string, accepted ...string) AuthorizeOption {
 	return authorizeOption(func(o *authorizeOptions) error {
+		// OpenID Connect Core 1.0 Section 3: each flow only allows its own response types.
 		if responseType != "" && !slices.Contains(accepted, responseType) {
 			return fmt.Errorf("%w: the %s parameter of this flow must be %s", ErrOptionInvalid, paramResponseType, quoteList(accepted, " or "))
 		}
@@ -110,26 +114,38 @@ func (o *authorizeOptions) settleFlow(config Config, redirectURI string) error {
 	flow := flows[o.responseType]
 
 	switch {
+	// OAuth 2.0 Section 3.1.2.1, OAuth 2.1 Section 1.5, RFC 9700 Section 2.6: a code is not sent to an 'http' URI, except
+	// on a loopback host.
 	case flow.codeOnly() && !config.AllowInsecureRedirectURI && !isProtectedRedirect(redirectURI):
 		return fmt.Errorf("%w: the redirect uri must not use the http scheme, except with a loopback host, without Config.AllowInsecureRedirectURI", ErrOptionInvalid)
 	case flow.codeOnly():
 		return nil
+	// OpenID Connect Core 1.0 Section 3.1.2.1: these flows return an ID Token, so the openid scope is required.
 	case !o.openID():
 		return fmt.Errorf("%w: the implicit and hybrid flows need the %s scope", ErrOptionInvalid, ScopeOpenID)
+	// OpenID Connect Core 1.0 Section 3.2.2.1: the redirect URI must not use the http scheme, except with a loopback
+	// host.
+	// RFC 9700 Section 2.6, OAuth 2.1 Section 1.5: a response with tokens is not sent to an 'http' URI, except on a
+	// loopback host.
 	case !isProtectedRedirect(redirectURI):
 		return fmt.Errorf("%w: the redirect uri of the implicit and hybrid flows must not use the http scheme, except with a loopback host", ErrOptionInvalid)
 	// ASVS v5.0.0-10.4.4: an access token in the response is not allowed. It is only requested when the caller chooses it.
+	// RFC 9700 Section 2.1.2: an access token which cannot be bound to the key is not requested in the response.
 	case flow.token && config.DPoP != nil && !config.AllowUnboundTokens:
 		return fmt.Errorf("%w: an access token of the authorization response cannot be bound with Config.DPoP, which needs Config.AllowUnboundTokens",
 			ErrOptionInvalid)
 	case o.responseMode == ResponseModeFragment:
 		return nil
+	// OAuth 2.0 Multiple Response Types 1.0 Section 5: the query is refused for a response which has more than a code.
+	// RFC 9700 Section 4.3.2: a response with tokens is never delivered in the query.
 	case o.responseModeGiven && o.responseMode.delivery() != ResponseModeFormPost:
 		return fmt.Errorf("%w: the implicit and hybrid flows need the %s, %s or %s response mode",
 			ErrOptionInvalid, ResponseModeFormPost, ResponseModeFormPostJWT, ResponseModeFragment)
 	case o.responseMode.signed():
 		o.responseMode = ResponseModeFormPostJWT
 	default:
+		// OAuth 2.0 Multiple Response Types 1.0 Section 7: tokens must not be in the query, so a form post is requested
+		// instead of it.
 		o.responseMode = ResponseModeFormPost
 	}
 
@@ -147,6 +163,7 @@ func checkResponseType(metadata Metadata, responseType string) error {
 		return nil
 	}
 
+	// OAuth 2.0 Multiple Response Types 1.0 Section 1.2: the order of the values of a response type does not matter.
 	wanted := slices.Sorted(strings.FieldsSeq(responseType))
 
 	if slices.ContainsFunc(metadata.ResponseTypesSupported, func(listed string) bool {
@@ -172,12 +189,16 @@ func (c *Client) readAnswer(state State, parameters url.Values) (answer authoriz
 	answer.sessionState = readSessionState(parameters)
 
 	if flow.code {
+		// OpenID Connect Core 1.0 Section 3.3.2.5: a response of the Hybrid Flow without a code is refused.
+		// OAuth 2.0 Multiple Response Types 1.0 Section 5: a response type with 'code' must return a code.
 		if answer.code = parameters.Get(paramCode); answer.code == "" {
 			return answer, ErrCodeMissing
 		}
 	}
 
 	if flow.idToken {
+		// OpenID Connect Core 1.0 Section 3.2.2.5: a response without the ID Token which was requested is refused.
+		// OAuth 2.0 Multiple Response Types 1.0 Section 3: a response type with 'id_token' must return an ID Token.
 		if answer.idToken = parameters.Get(paramIDToken); answer.idToken == "" {
 			return answer, fmt.Errorf("%w: the authorization response has none", ErrIDTokenMissing)
 		}
@@ -197,6 +218,7 @@ func checkAnswerParameters(state State, parameters url.Values) error {
 
 	for _, name := range answerParameters {
 		switch values, ok := parameters[name]; {
+		// OAuth 2.0 Section 3.1, OAuth 2.1 Section 3.1: a repeated parameter is refused.
 		case len(values) > 1:
 			return fmt.Errorf("%w: %s", ErrParameterRepeated, name)
 		case ok && len(values) == 0:
@@ -219,8 +241,12 @@ func parseAuthorizationToken(parameters url.Values, requested []string, now time
 	expiry, ok := parseExpiry(parameters.Get(paramExpiresIn), now)
 
 	switch {
+	// OAuth 2.0 Multiple Response Types 1.0 Section 5: a response type with 'token' must return an access token.
 	case token.AccessToken == "":
 		invalid = paramAccessToken
+	// OpenID Connect Core 1.0 Section 3.2.2.5: the 'token_type' of the authorization response must be Bearer, in any
+	// case.
+	// OAuth 2.0 Section 7.1: an access token of a type which is not known is refused.
 	case !strings.EqualFold(token.TokenType, tokenTypeBearer):
 		invalid = paramTokenType
 	case !ok:
@@ -233,6 +259,7 @@ func parseAuthorizationToken(parameters url.Values, requested []string, now time
 
 	token.Expiry = expiry
 
+	// OAuth 2.0 Section 4.2.2: without a scope in the response it is the one which was requested.
 	if scope := parameters.Get(paramScope); scope != "" {
 		token.Scopes = strings.Fields(scope)
 	}
@@ -257,6 +284,8 @@ func (c *Client) validateAnswer(ctx context.Context, state State, answer authori
 
 func checkAnswerHashes(claims Claims, alg SigningAlg, answer *authorizationAnswer) error {
 	if answer.token != nil {
+		// OpenID Connect Core 1.0 Section 3.2.2.9: the access token of the authorization response must match the
+		// 'at_hash' of the ID Token.
 		if err := checkTokenHash(claims, claimAccessTokenHash, alg, answer.token.AccessToken); err != nil {
 			return err
 		}
@@ -266,5 +295,6 @@ func checkAnswerHashes(claims Claims, alg SigningAlg, answer *authorizationAnswe
 		return nil
 	}
 
+	// OpenID Connect Core 1.0 Section 3.3.2.10: the code must match the 'c_hash' of the ID Token, which must be there.
 	return checkTokenHash(claims, claimCodeHash, alg, answer.code)
 }

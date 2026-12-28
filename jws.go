@@ -40,6 +40,7 @@ func (c *Client) verifyJWSFrom(ctx context.Context, uri, raw string, alg Signing
 
 	for _, load := range []func() (*jose.JSONWebKeySet, error){
 		func() (*jose.JSONWebKeySet, error) { return c.loadKeys(ctx, uri, false) },
+		// OpenID Connect Core 1.0 Section 10.1.1: the keys are fetched again when none of the known ones fits.
 		func() (*jose.JSONWebKeySet, error) { return c.reloadKeys(ctx, uri, set, direct) },
 	} {
 		if set, err = load(); err != nil {
@@ -144,12 +145,15 @@ func verifyWithKeys(signed *jose.JSONWebSignature, set *jose.JSONWebKeySet, alg 
 	kid := signed.Signatures[0].Protected.KeyID
 
 	for _, key := range set.Keys {
+		// OpenID Connect Core 1.0 Section 10.1: a key is only used when its use, algorithm and 'kid' allow it.
+		// OpenID Connect Discovery 1.0 Section 3: a key whose 'use' is not for signatures does not verify one.
 		if (key.Use != "" && key.Use != keyUseSignature) || (key.Algorithm != "" && !sameAlg(SigningAlg(key.Algorithm), alg)) || (kid != "" && key.KeyID != kid) {
 			continue
 		}
 
 		// The whole key is passed so that jose also applies its 'key_ops'.
 		// ASVS v5.0.0-9.1.3: the key is one of the issuer, and never one which a 'jwk', 'jku' or 'x5u' header names.
+		// OpenID Connect Core 1.0 Section 3.1.3.7: the signature is verified with a key which the issuer provides.
 		payload, verifyErr := signed.Verify(key)
 		if verifyErr == nil {
 			return payload, nil

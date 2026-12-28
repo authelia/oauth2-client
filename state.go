@@ -151,8 +151,10 @@ func (c *Client) newState(redirectURI string, options *authorizeOptions, issuerR
 	now := c.config.Clock().UTC()
 
 	state = State{
-		Issuer:           c.config.Issuer,
-		ClientID:         c.config.ClientID,
+		// RFC 9700 Section 4.4.2, OAuth 2.1 Section 7.15: the issuer which the request is sent to is stored with it.
+		Issuer:   c.config.Issuer,
+		ClientID: c.config.ClientID,
+		// RFC 8252 Section 8.10: the redirect URI of the request is stored with it.
 		RedirectURI:      redirectURI,
 		Scopes:           options.scopes,
 		Resources:        options.resources,
@@ -173,12 +175,17 @@ func (c *Client) newState(redirectURI string, options *authorizeOptions, issuerR
 	state.Version = state.formatVersion()
 
 	// ASVS v5.0.0-10.2.1: each request has a 'state' of its own, against cross-site request forgery.
+	// OAuth 2.0 Section 10.12, OAuth 2.1 Section 2.3.3: each request has a random 'state', against cross-site request
+	// forgery.
 	if state.State, err = c.randomValue(); err != nil {
 		return State{}, err
 	}
 
 	if options.openID() && !state.NonceDisabled {
 		// ASVS v5.0.0-10.5.1: each authentication request has a 'nonce' of its own, against a replay of an ID Token.
+		// OpenID Connect Core 1.0 Section 15.5.2: each request has a random nonce of its own, kept in the state of the
+		// login.
+		// RFC 9700 Section 2.1.1, OAuth 2.1 Section 7.5.1.1: each request has a new 'nonce'.
 		if state.Nonce, err = c.randomValue(); err != nil {
 			return State{}, err
 		}
@@ -186,6 +193,7 @@ func (c *Client) newState(redirectURI string, options *authorizeOptions, issuerR
 
 	if state.flow().code {
 		// ASVS v5.0.0-10.1.2: each request has a PKCE code verifier of its own, which only its State has.
+		// RFC 7636 Section 4.1, OAuth 2.1 Section 7.5.1.1: each request has a new code verifier.
 		if state.CodeVerifier, err = c.randomValue(); err != nil {
 			return State{}, err
 		}
@@ -196,6 +204,9 @@ func (c *Client) newState(redirectURI string, options *authorizeOptions, issuerR
 
 func (c *Client) randomValue() (string, error) {
 	// ASVS v5.0.0-11.5.1: 256 random bits, of which 128 are required.
+	// OpenID Connect Core 1.0 Section 3.1.2.1: the nonce has 256 random bits, so it cannot be guessed.
+	// RFC 7636 Section 7.1, OAuth 2.1 Section 4.1.1: a value has 32 random octets, which are 43 characters once
+	// encoded.
 	value := make([]byte, randomBytes)
 
 	if _, err := io.ReadFull(c.config.Rand, value); err != nil {

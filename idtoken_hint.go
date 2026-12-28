@@ -64,6 +64,7 @@ func WithIDTokenHint(raw string) EndUserOption {
 
 func hintSubject(raw, issuer string) (string, error) {
 	parts := strings.Split(raw, ".")
+	// OpenID Connect Core 1.0 Section 3.1.2.1: the hint must be the decrypted ID Token, so an encrypted one is refused.
 	if len(parts) != 3 {
 		return "", fmt.Errorf("%w: the %s parameter must be a signed id token which is not encrypted", ErrOptionInvalid, paramIDTokenHint)
 	}
@@ -78,6 +79,7 @@ func hintSubject(raw, issuer string) (string, error) {
 	switch {
 	case err != nil:
 		return "", fmt.Errorf("%w: the %s parameter is not an id token", ErrOptionInvalid, paramIDTokenHint)
+	// OpenID Connect Core 1.0 Section 3.1.2.2: the hint must be an ID Token of the issuer which receives it.
 	case claims.Issuer() != issuer:
 		return "", fmt.Errorf("%w: the %s parameter is an id token of another issuer", ErrOptionInvalid, paramIDTokenHint)
 	case claims.Subject() == "":

@@ -100,6 +100,7 @@ func (r ClaimsRequest) parameter() (string, error) {
 		return "", nil
 	}
 
+	// OpenID Connect Core 1.0 Section 5.5: the claims parameter is a JSON object.
 	data, err := json.Marshal(request, json.Deterministic(true))
 	if err != nil {
 		// The reason is not included as it may quote a value.
@@ -124,6 +125,8 @@ func (r ClaimRequest) members() (members map[string]any, ok bool) {
 	maps.Copy(members, r.Members)
 
 	if r.Essential {
+		// OpenID Connect Core 1.0 Section 5.5.1: the essential member is only sent when it is true, as false is the
+		// default.
 		members[memberEssential] = true
 	}
 

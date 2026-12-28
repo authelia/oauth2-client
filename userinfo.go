@@ -53,8 +53,8 @@ type UserInfoOption func(*userInfoOptions) error
 
 type userInfoOptions struct{}
 
-// UserInfo requests the claims of the end user of a result from the UserInfo endpoint, following OpenID Connect Core 1.0
-// Section 5.3. The 'sub' claim of the response must be that of the ID Token of the result.
+// UserInfo requests the claims of the end user of a result from the UserInfo endpoint, following
+// OpenID Connect Core 1.0 Section 5.3. The 'sub' claim of the response must be that of the ID Token of the result.
 //
 // The response must be plain JSON, or when [Config.UserInfoSigningAlg] is set a JWT signed with that algorithm. With
 // [Config.UserInfoEncryption] that JWT must also be encrypted, and otherwise it must not be. A JWT which is explicitly of
@@ -140,6 +140,7 @@ func (c *Client) checkAccessToken(token Token) error {
 		return fmt.Errorf("%w: there is no access token", ErrResultInvalid)
 	case isDPoPToken(token):
 		return c.checkDPoPConfigured(token.DPoPThumbprint)
+	// OAuth 2.0 Section 7.1: a token of a type which is not known is not used.
 	case token.TokenType != "" && !strings.EqualFold(token.TokenType, tokenTypeBearer):
 		return fmt.Errorf("%w: the access token type is not supported", ErrResultInvalid)
 	default:
@@ -209,6 +210,7 @@ func (c *Client) requestUserInfo(ctx context.Context, resolved *resolvedMetadata
 func newUserInfoError(response *httpResponse, dpop bool) *ServerError {
 	serverError := newServerError(EndpointUserInfo, response)
 
+	// OpenID Connect Core 1.0 Section 5.3.3: an error is read from the WWW-Authenticate header as for a Bearer token.
 	failed, ok := errorChallenge(response.Header, dpop)
 	if !ok {
 		return serverError
@@ -228,6 +230,7 @@ func newUserInfoError(response *httpResponse, dpop bool) *ServerError {
 }
 
 func (c *Client) sendUserInfo(ctx context.Context, endpoint, accept, accessToken string, key *DPoPKey, nonce string) (*httpResponse, error) {
+	// OpenID Connect Core 1.0 Section 5.3.1: the request uses the recommended GET method.
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create the %s endpoint request: %w", EndpointUserInfo, redactRequestError(err))
@@ -236,6 +239,10 @@ func (c *Client) sendUserInfo(ctx context.Context, endpoint, accept, accessToken
 	req.Header.Set(headerAccept, accept)
 
 	if key == nil {
+		// OpenID Connect Core 1.0 Section 5.3.1: the access token is sent as a Bearer token in the Authorization
+		// header.
+		// OAuth 2.0 Bearer Section 2.1, OAuth 2.1 Section 5.1.1: the token is sent in the 'Authorization' header, and
+		// never in the URL.
 		req.Header.Set(headerAuthorization, tokenTypeBearer+" "+accessToken)
 	} else if err = proveRequest(req, key, c.userInfoNonces, c.config.Clock(), c.config.Rand, accessToken, nonce); err != nil {
 		return nil, fmt.Errorf("failed to prove the %s endpoint request: %w", EndpointUserInfo, err)
@@ -258,6 +265,7 @@ func (c *Client) userInfoClaims(ctx context.Context, resolved *resolvedMetadata,
 
 	expected := contentTypeJSON
 	if alg != "" {
+		// OpenID Connect Core 1.0 Section 5.3.2: a signed response must have the content type application/jwt.
 		expected = contentTypeJWT
 	}
 
@@ -291,10 +299,12 @@ func (c *Client) checkSignedUserInfo(typ string, claims Claims) error {
 	issuer, hasIssuer := claims[claimIssuer]
 	_, hasAudience := claims[claimAudience]
 
+	// OpenID Connect Core 1.0 Section 5.3.2: a signed response must have both the 'iss' and 'aud' claims.
 	if !c.config.AllowIncompleteUserInfo && (!hasIssuer || !hasAudience) {
 		return fmt.Errorf("%w: the signed userinfo response does not have both an 'iss' and an 'aud' claim", ErrResponseInvalid)
 	}
 
+	// OpenID Connect Core 1.0 Section 5.3.2: the 'iss' claim must be the issuer of the server.
 	if hasIssuer && issuer != c.config.Issuer {
 		return fmt.Errorf("%w: the userinfo response is of another issuer", ErrResponseInvalid)
 	}
@@ -302,6 +312,7 @@ func (c *Client) checkSignedUserInfo(typ string, claims Claims) error {
 	if hasAudience {
 		// An audience which cannot be read has no values.
 		// ASVS v5.0.0-9.2.3: the response must be for this client.
+		// OpenID Connect Core 1.0 Section 5.3.2: the 'aud' claim must contain the client ID.
 		if audience, _ := claims.Audience(); !slices.Contains(audience, c.config.ClientID) {
 			return fmt.Errorf("%w: the userinfo response is for another audience", ErrResponseInvalid)
 		}

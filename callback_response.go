@@ -78,6 +78,8 @@ func (c *Client) ReadCallbackValues(ctx context.Context, mode ResponseMode, para
 		return nil, err
 	}
 
+	// OAuth 2.0 Form Post Response Mode 1.0 Section 2: other fields of the form, such as a submit control, are ignored.
+	// OAuth 2.0 Section 4.1.2, OAuth 2.1 Section 4.1.2: a parameter which is not known is ignored.
 	for _, name := range slices.Concat(singleParameters, answerParameters) {
 		if values, ok := parameters[name]; ok {
 			response.parameters[name] = slices.Clone(values)

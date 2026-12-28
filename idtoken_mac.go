@@ -12,8 +12,8 @@ import (
 	"authelia.com/provider/jose"
 )
 
-// IDTokenMAC verifies ID Tokens and Logout Tokens which are signed with the client secret, OpenID Connect Core 1.0 Section
-// 10.1. It is made by [NewIDTokenMAC] and set as [Config.IDTokenMAC].
+// IDTokenMAC verifies ID Tokens and Logout Tokens which are signed with the client secret,
+// OpenID Connect Core 1.0 Section 10.1. It is made by [NewIDTokenMAC] and set as [Config.IDTokenMAC].
 //
 // It holds the client secret, so it is redacted when it is formatted or logged.
 type IDTokenMAC struct {
@@ -40,6 +40,7 @@ func NewIDTokenMAC(clientSecret string, alg SigningAlg) (*IDTokenMAC, error) {
 		return nil, fmt.Errorf("%w: the client secret must have at least %d bytes for %s", ErrConfigInvalid, minimum, alg)
 	}
 
+	// OpenID Connect Core 1.0 Section 10.1: the MAC key is the octets of the client secret.
 	return &IDTokenMAC{alg: alg, secret: []byte(clientSecret)}, nil
 }
 
@@ -68,8 +69,11 @@ func validateIDTokenMAC(config Config) error {
 		return fmt.Errorf("%w: the id token mac was not made by NewIDTokenMAC", ErrConfigInvalid)
 	case config.IDTokenSigningAlg != "":
 		return fmt.Errorf("%w: Config.IDTokenSigningAlg must be empty with Config.IDTokenMAC, which has its own algorithm", ErrConfigInvalid)
+	// OpenID Connect Core 1.0 Section 10.1: a public client cannot use symmetric signatures.
 	case slices.Contains(config.Auth.Methods(), methodNone):
 		return fmt.Errorf("%w: Config.IDTokenMAC must not be used by a public client", ErrConfigInvalid)
+	// OpenID Connect Core 1.0 Section 3.1.3.7: a MAC with several audiences is unspecified, so other trusted audiences
+	// are refused.
 	case len(config.TrustedAudiences) > 0:
 		return fmt.Errorf("%w: Config.TrustedAudiences cannot be used with Config.IDTokenMAC, which needs the client to be the only audience", ErrConfigInvalid)
 	}
@@ -105,6 +109,7 @@ func (c *Client) loadIDTokenKeys(ctx context.Context, resolved *resolvedMetadata
 
 func parseJWS(raw string, alg SigningAlg) (*jose.JSONWebSignature, error) {
 	// The errors of jose are not included as they may quote the token.
+	// OpenID Connect Discovery 1.0 Section 3: only the expected algorithm is accepted, and so never 'none'.
 	signed, err := jose.ParseSignedCompact(raw, []jose.SignatureAlgorithm{jose.SignatureAlgorithm(alg)})
 	if err != nil || len(signed.Signatures) != 1 {
 		return nil, fmt.Errorf("%w: it is not a compact jws signed with the expected algorithm", ErrSignatureInvalid)

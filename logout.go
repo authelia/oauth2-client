@@ -164,6 +164,7 @@ func (c *Client) EndSession(ctx context.Context, opts ...EndSessionOption) (*Log
 	}
 
 	value := resolved.endpoint(EndpointEndSession)
+	// OpenID Connect RP-Initiated Logout 1.0 Section 2.1: the end session endpoint must use the https scheme.
 	if err = c.checkEndpoint(EndpointEndSession, value); err != nil {
 		return nil, err
 	}
@@ -176,8 +177,10 @@ func (c *Client) EndSession(ctx context.Context, opts ...EndSessionOption) (*Log
 	var state *LogoutState
 
 	parameters := maps.Clone(options.parameters)
+	// OpenID Connect RP-Initiated Logout 1.0 Section 2: the client is named, also for a request without a hint.
 	parameters[paramClientID] = c.config.ClientID
 	// ASVS v5.0.0-10.6.2: the server can validate the logout by the hint.
+	// OpenID Connect RP-Initiated Logout 1.0 Section 2: the ID Token which was given is sent as the recommended hint.
 	parameters[paramIDTokenHint] = options.idTokenHint
 
 	if options.redirectURI != "" {
@@ -186,6 +189,7 @@ func (c *Client) EndSession(ctx context.Context, opts ...EndSessionOption) (*Log
 		}
 
 		parameters[paramPostLogoutRedirectURI] = options.redirectURI
+		// OpenID Connect RP-Initiated Logout 1.0 Section 2: a 'state' ties the return of the browser to this request.
 		parameters[paramState] = state.State
 	}
 
@@ -198,9 +202,12 @@ func (c *Client) EndSession(ctx context.Context, opts ...EndSessionOption) (*Log
 	action := *endpoint
 	action.RawQuery = query.Encode()
 
+	// OpenID Connect RP-Initiated Logout 1.0 Section 2.1: the query which the endpoint has of its own is kept.
 	maps.Copy(query, fields)
 	endpoint.RawQuery = query.Encode()
 
+	// OpenID Connect RP-Initiated Logout 1.0 Section 2: the request can be sent with a GET, by the URL, or with a POST,
+	// by the form.
 	return &LogoutRequest{URL: endpoint.String(), FormAction: action.String(), FormFields: fields, State: state}, nil
 }
 
@@ -252,6 +259,8 @@ func (c *Client) EndSessionCallback(state LogoutState, parameters url.Values, op
 		return fmt.Errorf("%w: %s", ErrParameterRepeated, paramState)
 	}
 
+	// OpenID Connect RP-Initiated Logout 1.0 Section 2: the server returns the 'state' of the request, so any other
+	// value is refused.
 	if subtle.ConstantTimeCompare([]byte(parameters.Get(paramState)), []byte(state.State)) != 1 {
 		return ErrStateMismatch
 	}

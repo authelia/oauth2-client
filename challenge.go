@@ -94,6 +94,7 @@ func errorChallenge(header http.Header, dpop bool) (found challenge, ok bool) {
 }
 
 func (c challenge) hasError() bool {
+	// OAuth 2.0 Bearer Section 3, OAuth 2.1 Section 5.3.1: a challenge which repeats an error attribute is not used.
 	return len(c.params[paramError]) == 1 && len(c.params[paramErrorDescription]) <= 1 && len(c.params[paramErrorURI]) <= 1
 }
 

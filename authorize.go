@@ -73,6 +73,7 @@ func (r AuthorizationRequest) GoString() string {
 // With [Config.RequestObjects] the parameters are sent in a signed request object, and the query of the URL or the pushed
 // request has only what must be beside it.
 func (c *Client) Authorize(ctx context.Context, redirectURI string, opts ...AuthorizeOption) (*AuthorizationRequest, error) {
+	// OAuth 2.0 Section 3.1.2, OAuth 2.1 Section 2.3: the redirect URI must be absolute and have no fragment.
 	if !isAbsoluteURI(redirectURI) {
 		return nil, fmt.Errorf("%w: the redirect uri must be an absolute uri without a fragment", ErrOptionInvalid)
 	}
@@ -133,8 +134,10 @@ func (c *Client) Authorize(ctx context.Context, redirectURI string, opts ...Auth
 	// The parameters of the endpoint are kept, and those which are set here replace them. Its response mode is not kept, as
 	// it is only set here when it is not the default, and the callback refuses any mode but that of the state.
 	query.Del(paramResponseMode)
+	// OAuth 2.0 Section 3.1, OAuth 2.1 Section 3.1: the query of the endpoint is kept, and no parameter is sent twice.
 	maps.Copy(query, parameters)
 	// ASVS v5.0.0-1.2.2: every parameter is encoded for the URL.
+	// OpenID Connect Core 1.0 Section 13.1: the parameters are added to the query string form encoded.
 	endpoint.RawQuery = query.Encode()
 
 	return &AuthorizationRequest{URL: endpoint.String(), State: state}, nil
@@ -196,7 +199,8 @@ func (c *Client) checkReplacedProtections(options *authorizeOptions) error {
 	switch {
 	case c.config.SharedRedirectURI && !checksIssuer(c.config, options.responseMode):
 		return fmt.Errorf("%w: Config.SharedRedirectURI needs a signed response mode with Config.AllowMissingIssuerParameter", ErrOptionInvalid)
-	// OpenID Connect Core 1.0 Sections 3.2.2.1 and 3.3.2.11 require the nonce of these flows.
+	// OpenID Connect Core 1.0 Section 3.2.2.1 and OpenID Connect Core 1.0 Section 3.3.2.1 require the nonce of these flows,
+	// except for that of 'code token', for which it is refused too.
 	case c.config.DisableNonce && !flows[options.responseType].codeOnly():
 		return fmt.Errorf("%w: Config.DisableNonce only allows the authorization code flow", ErrOptionInvalid)
 	default:
@@ -219,6 +223,7 @@ func (c *Client) checkProtections(resolved *resolvedMetadata, options *authorize
 
 	// A list without 'S256' has failed the resolution.
 	// ASVS v5.0.0-10.4.6: a server which does not say that it checks the code verifier is refused by default.
+	// RFC 9700 Section 4.7.1, OAuth 2.1 Section 7.10: a server which does not say that it supports PKCE is refused.
 	if !c.config.AllowUndeclaredPKCE && flows[options.responseType].code && len(resolved.metadata.CodeChallengeMethodsSupported) == 0 {
 		return fmt.Errorf("%w: there is no list of code challenge methods, which must have '%s' unless Config.AllowUndeclaredPKCE is set", ErrMetadataUnsupported, challengeMethodS256)
 	}
@@ -241,6 +246,8 @@ func (c *Client) checkProtections(resolved *resolvedMetadata, options *authorize
 	}
 
 	for prompt := range strings.FieldsSeq(options.parameters[paramPrompt]) {
+		// Initiating User Registration via OpenID Connect 1.0 Section 4.2: a prompt value which the server does not
+		// list is refused.
 		if !advertises(resolved.metadata.PromptValuesSupported, prompt) {
 			return notAdvertised("prompt", resolved.metadata.PromptValuesSupported, prompt)
 		}
@@ -266,19 +273,24 @@ func parseEndpoint(name Endpoint, value string) (*url.URL, url.Values, error) {
 func authorizationParameters(state State, options *authorizeOptions) url.Values {
 	given := maps.Clone(options.parameters)
 
+	// OpenID Connect Core 1.0 Section 3.1.2.1: the required 'response_type' is always sent, and is code by default.
 	given[paramResponseType] = cmp.Or(state.ResponseType, responseTypeCode)
 	given[paramClientID] = state.ClientID
+	// OAuth 2.0 Section 3.1.2.3, OAuth 2.1 Section 2.3.2: the redirect URI is always sent.
 	given[paramRedirectURI] = state.RedirectURI
 	// ASVS v5.0.0-10.2.3: only the scopes which the caller chose are requested, and none is added.
 	given[paramScope] = strings.Join(state.Scopes, " ")
+	// OpenID Connect Core 1.0 Section 3.1.2.1: the recommended state is always sent.
 	given[paramState] = state.State
 	given[paramNonce] = state.Nonce
 
 	if state.flow().code {
 		// ASVS v5.0.0-10.4.6: PKCE is always used with a code, and never with 'plain'.
+		// RFC 7636 Section 4.2, OAuth 2.1 Section 4.1.1: the code challenge is the SHA-256 hash of the code verifier.
 		challenge := sha256.Sum256([]byte(state.CodeVerifier))
 
 		given[paramCodeChallenge] = base64.RawURLEncoding.EncodeToString(challenge[:])
+		// RFC 7636 Section 7.2, OAuth 2.1 Section 7.5.2: the method is always 'S256', and never 'plain'.
 		given[paramCodeChallengeMethod] = challengeMethodS256
 	}
 
@@ -296,6 +308,7 @@ func authorizationParameters(state State, options *authorizeOptions) url.Values 
 	parameters := url.Values{}
 
 	for name, value := range given {
+		// OAuth 2.0 Section 3.1, OAuth 2.1 Section 3.1: a parameter without a value is not sent.
 		if value != "" {
 			parameters.Set(name, value)
 		}

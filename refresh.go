@@ -205,6 +205,7 @@ func (c *Client) Refresh(ctx context.Context, result *Result, opts ...RefreshOpt
 }
 
 func (c *Client) setRefreshedIDToken(ctx context.Context, result, refreshed *Result, raw string) error {
+	// OpenID Connect Core 1.0 Section 12.2: a refresh response need not have an ID Token.
 	if raw == "" {
 		return nil
 	}
@@ -254,6 +255,7 @@ func (c *Client) setFirstIDToken(ctx context.Context, refreshed *Result, raw str
 func refreshedResult(result *Result, options *refreshOptions, token *Token) *Result {
 	refreshed := result.clone()
 	refreshed.Token, refreshed.AuthorizationToken = *token, nil
+	// OAuth 2.0 Section 6, OAuth 2.1 Section 4.3.2: a new refresh token replaces the old one.
 	refreshed.Token.RefreshToken = cmp.Or(token.RefreshToken, result.Token.RefreshToken)
 
 	// A server need not repeat what it said of a refresh token which stays valid. One which issues a new token must say it
@@ -295,6 +297,7 @@ func (c *Client) exchangeRefreshToken(ctx context.Context, result *Result, optio
 	}
 
 	// The scopes which the response does not name are those which were asked for, else those of the original grant.
+	// OAuth 2.0 Section 6, OAuth 2.1 Section 4.3.1: a refresh without a scope is for those of the original grant.
 	granted := result.GrantedScopes
 
 	if options.scopes != nil {
@@ -326,6 +329,7 @@ func (c *Client) checkGrantedScopes(granted, scopes []string) error {
 		return nil
 	}
 
+	// OAuth 2.0 Section 6, OAuth 2.1 Section 4.3.1: a scope which was not originally granted is not requested.
 	if slices.ContainsFunc(scopes, func(scope string) bool { return !slices.Contains(granted, scope) }) {
 		return fmt.Errorf("%w: a refresh cannot ask for a scope which was not granted, without Config.AllowUngrantedScopes", ErrOptionInvalid)
 	}
@@ -366,16 +370,19 @@ func checkRefreshedClaims(result *Result, claims Claims) error {
 
 	// ASVS v5.0.0-10.5.2: a refresh cannot change the end user.
 	for _, name := range []string{claimIssuer, ClaimSubject} {
+		// OpenID Connect Core 1.0 Section 12.2: the 'iss' and 'sub' claims must be those of the original ID Token.
 		if claims.String(name) != earlier.String(name) {
 			return claimError(name, reasonChanged)
 		}
 	}
 
+	// OpenID Connect Core 1.0 Section 12.2: the 'aud' claim must be that of the original ID Token.
 	if !sameAudience(earlier, claims) {
 		return claimError(claimAudience, reasonChanged)
 	}
 
 	if _, present := claims[ClaimAuthTime]; present && result.AuthTime != nil {
+		// OpenID Connect Core 1.0 Section 12.2: an 'auth_time' claim must be the time of the original authentication.
 		if seconds := authTime(claims); seconds == nil || *seconds != *result.AuthTime {
 			return claimError(ClaimAuthTime, reasonChanged)
 		}
@@ -389,6 +396,8 @@ func checkRefreshedClaims(result *Result, claims Claims) error {
 	}
 
 	if _, present := claims[claimNonce]; present {
+		// OpenID Connect Core 1.0 Section 12.2: a nonce claim, when there is one, must be the nonce of the original
+		// login if that is known.
 		return checkNonce(claims, result.Nonce)
 	}
 

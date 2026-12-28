@@ -77,8 +77,10 @@ func (t LogoutToken) GoString() string {
 // [ErrResponseTooLarge]. As with [CallbackParameters], nothing must have read the body before.
 func LogoutTokenFromRequest(r *http.Request) (string, error) {
 	switch {
+	// OpenID Connect Back-Channel Logout 1.0 Section 2.5: the request is a POST.
 	case r.Method != http.MethodPost:
 		return "", fmt.Errorf("%w: the method of the logout request must be POST", ErrLogoutTokenInvalid)
+	// OpenID Connect Back-Channel Logout 1.0 Section 2.5: the body has the encoding of a form.
 	case !isForm(r):
 		return "", fmt.Errorf("%w: the content type of the logout request must be %s", ErrLogoutTokenInvalid, contentTypeForm)
 	}
@@ -109,6 +111,8 @@ func LogoutTokenFromRequest(r *http.Request) (string, error) {
 // malformed, which the parser of another server may accept.
 func LogoutTokenFromValues(parameters url.Values) (string, error) {
 	tokens := parameters[paramLogoutToken]
+	// OpenID Connect Back-Channel Logout 1.0 Section 2.5: the 'logout_token' parameter is required, and others are
+	// ignored.
 	if len(tokens) != 1 || tokens[0] == "" {
 		return "", fmt.Errorf("%w: the logout request must have one %s parameter", ErrLogoutTokenInvalid, paramLogoutToken)
 	}
@@ -235,6 +239,8 @@ func (c *Client) BackChannelLogout(ctx context.Context, raw string, end func(ctx
 	key := replayKey(c.config.Issuer, c.config.ClientID, claims.String(claimID))
 
 	// ASVS v5.0.0-10.5.5: a token which was used ends no session again.
+	// OpenID Connect Back-Channel Logout 1.0 Section 2.6: whether a token with the same 'jti' was received is checked,
+	// which is optional.
 	used, err := c.replay.Used(ctx, key)
 
 	switch {
@@ -255,6 +261,8 @@ func (c *Client) BackChannelLogout(ctx context.Context, raw string, end func(ctx
 	// This is taken before the call, which may change the claims.
 	expires := c.replayExpiry(claims)
 
+	// OpenID Connect Back-Channel Logout 1.0 Section 2.7: the application ends the sessions which the valid token
+	// identifies.
 	if err = end(ctx, token); err != nil {
 		return err
 	}
@@ -271,6 +279,8 @@ func refusedLogoutToken(err error) error {
 		return fmt.Errorf("the logout token could not be checked: %w", err)
 	}
 
+	// OpenID Connect Back-Channel Logout 1.0 Section 2.6: a token which fails validation is rejected, and this error
+	// means the answer 400.
 	return fmt.Errorf("%w: %w", ErrLogoutTokenInvalid, err)
 }
 
@@ -278,11 +288,15 @@ func (c *Client) logoutTokenClaims(ctx context.Context, resolved *resolvedMetada
 	var err error
 
 	if c.config.IDTokenEncryption.Alg != "" {
+		// OpenID Connect Back-Channel Logout 1.0 Section 2.6: the token is decrypted as an ID Token is, and one which
+		// is not encrypted is rejected.
 		if raw, err = c.decrypt(ctx, raw, c.config.IDTokenEncryption); err != nil {
 			return nil, err
 		}
 	}
 
+	// OpenID Connect Back-Channel Logout 1.0 Section 2.6: the signature and its algorithm are validated as those of an
+	// ID Token.
 	payload, typ, err := c.verifyIDTokenJWS(ctx, resolved, raw, false)
 	if err != nil {
 		return nil, err
@@ -293,9 +307,11 @@ func (c *Client) logoutTokenClaims(ctx context.Context, resolved *resolvedMetada
 		return nil, err
 	}
 
-	// ASVS v5.0.0-10.5.5: the type is required. Section 4.1 says that this breaks some deployments, which need the setting.
-	// The 'events' claim is then what separates a Logout Token from the other tokens of the issuer.
+	// ASVS v5.0.0-10.5.5: the type is required. OpenID Connect Back-Channel Logout 1.0 Section 4.1 says that this
+	// breaks most existing deployments, which need the setting. The 'events' claim is then what separates a Logout Token from the other tokens of the issuer.
 	switch {
+	// OpenID Connect Back-Channel Logout 1.0 Section 2.4: the type 'logout+jwt' is only recommended, and is required
+	// here by default.
 	case typ == jwtTypeLogout:
 	case typ != "" && typ != jwtTypeJWT:
 		return nil, fmt.Errorf("%w: the 'typ' header is not that of a logout token", ErrClaimInvalid)
@@ -311,9 +327,11 @@ func (c *Client) checkLogoutClaims(claims Claims) error {
 
 	for _, check := range []func() error{
 		// ASVS v5.0.0-10.5.5: these checks are against a forced logout and against confusion with another token.
+		// OpenID Connect Back-Channel Logout 1.0 Section 2.6: 'iss', 'exp', 'iat' and 'aud' are validated as those of
+		// an ID Token.
 		func() error { return c.checkIDTokenIssuer(claims) },
 		func() error { return checkLifetime(claims, now, c.config.Leeway) },
-		// Unlike an ID Token it needs no 'azp', which Section 2.4 does not have.
+		// Unlike an ID Token it needs no 'azp', which OpenID Connect Back-Channel Logout 1.0 Section 2.4 does not have.
 		func() error {
 			return checkTrustedAudience(claims, c.config.ClientID, c.config.TrustedAudiences, c.config.IDTokenEncryption.Alg != "")
 		},
@@ -331,6 +349,7 @@ func (c *Client) checkLogoutClaims(claims Claims) error {
 }
 
 func checkTokenID(claims Claims) error {
+	// OpenID Connect Back-Channel Logout 1.0 Section 2.4: the 'jti' claim is required.
 	if claims.String(claimID) == "" {
 		return claimError(claimID, "is not a non-empty string")
 	}
@@ -341,6 +360,8 @@ func checkTokenID(claims Claims) error {
 func checkLogoutEvent(claims Claims) error {
 	events, _ := claims[claimEvents].(map[string]any)
 
+	// OpenID Connect Back-Channel Logout 1.0 Section 2.4: the 'events' claim must have the logout event, whose value is
+	// an object.
 	if _, ok := events[eventBackChannelLogout].(map[string]any); !ok {
 		return claimError(claimEvents, "does not have the logout event as an object")
 	}
@@ -353,6 +374,7 @@ func checkLogoutSubject(claims Claims) error {
 	_, hasSession := claims[claimSessionID]
 
 	switch {
+	// OpenID Connect Back-Channel Logout 1.0 Section 2.4: there must be a 'sub' claim, a 'sid' claim or both.
 	case !hasSubject && !hasSession:
 		return fmt.Errorf("%w: there is neither a '%s' nor a '%s' claim", ErrClaimInvalid, ClaimSubject, claimSessionID)
 	case hasSession && claims.String(claimSessionID) == "":
@@ -365,6 +387,7 @@ func checkLogoutSubject(claims Claims) error {
 }
 
 func checkNoNonce(claims Claims) error {
+	// OpenID Connect Back-Channel Logout 1.0 Section 2.4: a 'nonce' claim must not be present.
 	if _, present := claims[claimNonce]; present {
 		return claimError(claimNonce, "is that of an id token")
 	}

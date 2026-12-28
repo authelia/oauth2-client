@@ -241,6 +241,9 @@
 // metadata or key set because the server fails, a token can start a request for it each time. So limit the rate of the
 // endpoint.
 //
+// The back-channel logout URI is absolute, has no fragment and uses 'https'. Register it with
+// 'backchannel_logout_session_required' when the application ends sessions by their session ID, so that each token has one.
+//
 // An application with several clients can give each a back-channel logout URI of its own, which a client with
 // Config.IDTokenEncryption needs. When they share one, [Clients.BackChannelLogout] chooses the client by what the token
 // claims, and that client verifies it. [UnverifiedLogoutTokenTarget] is for an application which chooses by itself.
@@ -263,9 +266,10 @@
 //     server in the 'frame-ancestors' of a Content-Security-Policy.
 //
 // The answer may have any body, as nobody sees it. An application which is itself a server for others answers with a page
-// which has their front-channel logout URIs in frames of its own (OpenID Connect Front-Channel Logout Section 2).
+// which has their front-channel logout URIs in frames of its own
+// (OpenID Connect Front-Channel Logout 1.0 Section 2).
 //
-// The URI has the scheme, host and port of a redirect URI of the client. An end user who closes the page too early, or whose
+// The URI is absolute, has no fragment, uses 'https', and has the scheme, host and port of a redirect URI of the client. An end user who closes the page too early, or whose
 // browser blocks the frame, stays signed in, and nobody is told. Prefer [Client.BackChannelLogout], and register both when
 // the server may only support one.
 //
@@ -278,6 +282,7 @@
 //
 //   - send the message only to the origin of the frame, which also has to be allowed by the 'frame-src' of a
 //     Content-Security-Policy, and ignore every message which is not from that frame and origin;
+//   - give the frame an 'id' attribute, by which the script finds it;
 //   - run in a page with the origin of the redirect URI of the login, as the session state only fits that origin;
 //   - after 'changed', stop asking and send the end user to the server again with [PromptNone] and [WithIDTokenHint]. The
 //     same end user gives a new Result, whose SessionState the page then uses. Any failure of that login is a logout, and the
@@ -324,7 +329,9 @@
 // which still exists. When the session has gone, it returns an error, which stops the source, and revokes the refresh
 // token of the Result which it was given, as the server may have just issued it. With nil the source would go on giving
 // out and refreshing tokens. Refresh tokens which were issued without 'offline_access' should be revoked with
-// [Client.Revoke] (Back-Channel Logout Section 2.7).
+// [Client.Revoke]. One which was issued with it should normally not be (OpenID Connect Back-Channel Logout 1.0 Section 2.7): an
+// application which needs it after a logout keeps that Result apart from the session, and neither deletes
+// nor revokes it for a logout which the server sent.
 //
 // # Introspection
 //
@@ -445,8 +452,8 @@
 // Someone who steals an access token can use it, unless it is bound to a key which they do not have. Both ways below
 // need the server to bind the tokens, and the resource server to check the binding. The refresh token of a public
 // client is then normally bound too: a server must do so with DPoP (RFC 9449 Section 5), and should with mutual TLS
-// (RFC 8705 Section 4). That of a confidential client is protected by the authentication of the client (RFC 9449
-// Section 5, RFC 8705 Section 7.1), unless the server binds it as well: someone who has it and the credentials of the
+// (RFC 8705 Section 4). That of a confidential client is protected by the authentication of the client
+// (RFC 9449 Section 5, RFC 8705 Section 7.1), unless the server binds it as well: someone who has it and the credentials of the
 // client can use it with another key, or with none.
 //
 //   - Mutual TLS (RFC 8705) binds them to a client certificate. It suits a client which can have a certificate, and
@@ -736,12 +743,45 @@
 //   - 11.5.1 and 12.3.2: a Config.Rand must be cryptographically secure, and a Config.HTTPClient must verify certificates.
 //   - 16.2.5: do not log what has a secret, see "Secrets and logging".
 //
+// # Specifications
+//
+// The code has been compared with the parts of these which are for a client or relying party: OAuth 2.0 (RFC 6749 and RFC
+// 6750), OAuth 2.1 (draft-ietf-oauth-v2-1-18) with RFC 7636, RFC 9207 and RFC 9700, and OpenID Connect Core, Discovery,
+// RP-Initiated Logout, Back-Channel Logout, Front-Channel Logout and Session Management. This was a review by the project,
+// and is not a certification. A comment such as the following is where the code meets a requirement:
+//
+//	// OpenID Connect Core 1.0 Section 3.1.3.7: the 'aud' claim must contain the client ID.
+//
+// Each has the full name of the specification and the exact section, so one search finds what is about a section:
+//
+//	grep -rnwF --include='*.go' 'OpenID Connect Core 1.0 Section 3.1.3.7' .
+//
+// A requirement which OAuth 2.0 and OAuth 2.1 share has one comment with the section of each. OAuth 2.1 leaves out the
+// password grant and access tokens in the authorization response, so do not use [Client.Password], [ImplicitIDTokenToken],
+// [HybridCodeToken] or [HybridCodeIDTokenToken] where it applies. The code is exchanged with the 'redirect_uri', which OAuth
+// 2.1 no longer has and OAuth 2.0 requires.
+//
+// The specifications also ask for what only the application can do. Besides what the other sections say, it must:
+//
+//   - load no scripts or other resources of a third party in a page at the redirect URI, and redirect from it to a URL
+//     without the code (OAuth 2.0 Section 3.1.2.5).
+//   - redirect only to a URL of its own after a login, also when the end user began it (OAuth 2.1 Section 7.13.1).
+//   - discard the password of the end user once [Client.Password] has returned (OAuth 2.0 Section 4.3.1).
+//   - send an access token only to the API which it is for. An [http.Client] of the library adds it to a request for any
+//     host, and never puts it in the URL (OAuth 2.0 Bearer Section 5.3).
+//   - as a native app, open the browser of the end user and not a view of its own (RFC 8252 Section 8.12), and listen on
+//     the loopback address only while a login is open (OAuth 2.1 Section 8.5.4).
+//   - give each key a key ID when the server has several of the client (OpenID Connect Core 1.0 Section 10.1).
+//
 // # Departures from OpenID Connect
+//
+// The audience of a client assertion is the issuer, as RFC 10070 says, and not the token endpoint, which
+// OpenID Connect Core 1.0 Section 9 recommends. [WithTokenEndpointAudience] is for a server which needs that.
 //
 // A Logout Token must have the 'typ' header 'logout+jwt', which OpenID Connect Back-Channel Logout only recommends, unless
 // [Config.AllowUntypedLogoutTokens] is set.
 //
 // One part of OpenID Connect Back-Channel Logout is not followed: an application is told to answer a logout which failed,
-// but may succeed later, with 503, although Section 2.8 says 400. A server which takes a 400 to be final would otherwise
+// but may succeed later, with 503, although Sections 2.6 and 2.8 say 400. A server which takes a 400 to be final would otherwise
 // never send the token again, and the sessions would stay, see [Client.BackChannelLogout].
 package oauth2

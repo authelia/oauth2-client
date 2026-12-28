@@ -71,7 +71,8 @@ func newAuthorizeOptions(config Config, redirectURI string, opts []AuthorizeOpti
 		return nil, err
 	}
 
-	// The claims of the UserInfo endpoint need an access token, which this response type does not give.
+	// OpenID Connect Core 1.0 Section 5.5: the claims of the UserInfo endpoint need an access token, which this response
+	// type does not give.
 	if options.responseType == string(ImplicitIDToken) && len(options.requested.UserInfo) > 0 {
 		return nil, fmt.Errorf("%w: the %s parameter requests claims of the userinfo endpoint, and this flow gives no access token", ErrOptionInvalid, paramClaims)
 	}
@@ -212,6 +213,7 @@ func WithPrompt(values ...Prompt) AuthorizeOption {
 			}
 		}
 
+		// OpenID Connect Core 1.0 Section 3.1.2.1: the prompt value 'none' is refused together with another.
 		if len(names) > 1 && slices.Contains(names, string(PromptNone)) {
 			return fmt.Errorf("%w: the %s parameter cannot have none with another value", ErrOptionInvalid, paramPrompt)
 		}

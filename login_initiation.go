@@ -96,6 +96,7 @@ func LoginInitiationFromValues(parameters url.Values) (LoginInitiation, error) {
 		TargetLinkURI: parameters.Get(paramTargetLinkURI),
 	}
 
+	// OpenID Connect Core 1.0 Section 4: a request without the required 'iss' parameter is refused.
 	if initiation.Issuer == "" {
 		return LoginInitiation{}, fmt.Errorf("%w: the request must have the %s parameter", ErrLoginInitiationInvalid, paramIssuer)
 	}
@@ -105,6 +106,7 @@ func LoginInitiationFromValues(parameters url.Values) (LoginInitiation, error) {
 
 func readLoginInitiation(r *http.Request) (string, error) {
 	switch {
+	// OpenID Connect Core 1.0 Section 4: the request may use GET or POST.
 	case r.Method == http.MethodGet:
 		return r.URL.RawQuery, nil
 	case r.Method != http.MethodPost:

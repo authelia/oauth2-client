@@ -107,6 +107,8 @@ func (noClientSecret) SigningAlg() SigningAlg {
 
 // Authenticate implements [ClientAuth].
 func (noClientSecret) Authenticate(_ context.Context, req *AuthRequest) error {
+	// OpenID Connect Core 1.0 Section 9: the method 'none' only sends the client ID.
+	// OAuth 2.0 Section 3.2.1, OAuth 2.1 Section 4.1.3: a client which does not authenticate sends its 'client_id'.
 	req.Form.Set(paramClientID, req.ClientID)
 
 	return nil
@@ -137,8 +139,10 @@ func (a clientSecretBasic) SigningAlg() SigningAlg {
 // Authenticate implements [ClientAuth].
 func (a clientSecretBasic) Authenticate(_ context.Context, req *AuthRequest) error {
 	// RFC 6749 Section 2.3.1 requires both values to be form encoded before they are used as the Basic credentials.
+	// OAuth 2.1 Section 2.4.1: both values are form encoded before they are used as the Basic credentials.
 	credentials := url.QueryEscape(req.ClientID) + ":" + url.QueryEscape(*a.secret)
 
+	// OpenID Connect Core 1.0 Section 9: 'client_secret_basic' sends the secret with the HTTP Basic scheme.
 	req.Header.Set(headerAuthorization, authSchemeBasic+" "+base64.StdEncoding.EncodeToString([]byte(credentials)))
 
 	return nil
@@ -168,6 +172,8 @@ func (a clientSecretPost) SigningAlg() SigningAlg {
 // Authenticate implements [ClientAuth].
 func (a clientSecretPost) Authenticate(_ context.Context, req *AuthRequest) error {
 	req.Form.Set(paramClientID, req.ClientID)
+	// OpenID Connect Core 1.0 Section 9: 'client_secret_post' sends the secret in the request body.
+	// OAuth 2.0 Section 2.3.1, OAuth 2.1 Section 2.4.1: the client secret is sent in the body, and never in the URL.
 	req.Form.Set(paramClientSecret, *a.secret)
 
 	return nil

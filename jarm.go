@@ -122,6 +122,7 @@ func (c *Client) authorizationResponseClaims(ctx context.Context, resolved *reso
 
 	// The issuer is not quoted, as the response may have been encrypted.
 	// ASVS v5.0.0-10.2.2: a signed response always names its issuer.
+	// RFC 9207 Section 4: a signed response names its issuer itself, which must be that of the request.
 	if claims.Issuer() != c.config.Issuer {
 		return nil, fmt.Errorf("%w: the '%s' claim is not the issuer", ErrIssuerMismatch, claimIssuer)
 	}

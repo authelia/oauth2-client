@@ -42,6 +42,7 @@ type assertionAuth struct {
 // ClientSecretJWT returns the 'client_secret_jwt' method, which sends an assertion authenticated with the client
 // secret. The algorithm is one of HS256, HS384 or HS512, and the secret must be at least as long as its hash output.
 func ClientSecretJWT(secret string, alg SigningAlg, opts ...AssertionOption) (ClientAuth, error) {
+	// OpenID Connect Core 1.0 Section 9: 'client_secret_jwt' only accepts an HMAC SHA algorithm.
 	if !isHMAC(alg) {
 		return nil, fmt.Errorf("%w: client_secret_jwt requires HS256, HS384 or HS512", ErrConfigInvalid)
 	}
@@ -52,6 +53,7 @@ func ClientSecretJWT(secret string, alg SigningAlg, opts ...AssertionOption) (Cl
 	}
 
 	// jose only checks the length of a HMAC key when it signs, so sign now to refuse a short secret here.
+	// OpenID Connect Core 1.0 Section 16.19: a client secret which is too short for the MAC algorithm is refused.
 	if _, err = auth.signer.Sign(nil); err != nil {
 		return nil, fmt.Errorf("%w: the client secret cannot be used with %s: %w", ErrConfigInvalid, alg, err)
 	}
@@ -179,6 +181,7 @@ func (a *assertionAuth) Authenticate(_ context.Context, req *AuthRequest) error 
 
 	// An audience of one is serialized as a string rather than an array.
 	// ASVS v5.0.0-10.4.16: the assertion is short-lived, for one server and has an identifier of its own, against a replay.
+	// OpenID Connect Core 1.0 Section 9: the assertion has the required 'iss', 'sub', 'aud', 'jti' and 'exp' claims.
 	assertion, err := jwt.Signed(a.signer).Claims(jwt.Claims{
 		Issuer:   req.ClientID,
 		Subject:  req.ClientID,
@@ -192,6 +195,7 @@ func (a *assertionAuth) Authenticate(_ context.Context, req *AuthRequest) error 
 	}
 
 	req.Form.Set(paramClientID, req.ClientID)
+	// OpenID Connect Core 1.0 Section 9: the 'client_assertion_type' is the one for a JWT.
 	req.Form.Set(paramClientAssertionType, assertionType)
 	req.Form.Set(paramClientAssertion, assertion)
 

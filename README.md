@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0
 
 # OAuth 2.0 Client
 
-<p>
+<p align="center">
   <a href="https://pkg.go.dev/authelia.com/client/oauth2"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/go-reference-blue.svg?logo=go&logoColor=%2300add8&mode=dark&size=sm&variant=outline"><img alt="Go Reference" src="https://shieldcn.dev/badge/go-reference-blue.svg?logo=go&logoColor=%2300add8&mode=light&size=sm&variant=outline"></picture></a>
   <a href="https://github.com/authelia/oauth2-client/actions/workflows/go.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fimg.shields.io%2Fgithub%2Factions%2Fworkflow%2Fstatus%2Fauthelia%2Foauth2-client%2Fgo.yml.json%3Fbranch%3Dmaster&query=%24.message&label=build&logo=githubactions&logoColor=%232088ff&mode=dark&size=sm&variant=outline"><img alt="Build" src="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fimg.shields.io%2Fgithub%2Factions%2Fworkflow%2Fstatus%2Fauthelia%2Foauth2-client%2Fgo.yml.json%3Fbranch%3Dmaster&query=%24.message&label=build&logo=githubactions&logoColor=%232088ff&mode=light&size=sm&variant=outline"></picture></a>
   <a href="https://github.com/authelia/oauth2-client/tags"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fimg.shields.io%2Fgithub%2Fv%2Ftag%2Fauthelia%2Foauth2-client.json%3Fsort%3Dsemver&query=%24.message&label=tag&logo=github&logoColor=%23181717&mode=dark&size=sm&variant=outline"><img alt="GitHub Tag" src="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fimg.shields.io%2Fgithub%2Fv%2Ftag%2Fauthelia%2Foauth2-client.json%3Fsort%3Dsemver&query=%24.message&label=tag&logo=github&logoColor=%23181717&mode=light&size=sm&variant=outline"></picture></a>
@@ -64,8 +64,30 @@ server which does not use `net/http`, such as fasthttp, `ReadCallbackValues` tak
 
 ## Documentation
 
-The [package documentation](doc.go) says what the application must do to use the library safely; read it first. Its
-section "OWASP ASVS" has the findings of a review against that standard. The complete [examples](example_test.go) are:
+The official documentation of this library is its
+[Go package documentation](https://pkg.go.dev/authelia.com/client/oauth2). This README is only an overview. The package
+documentation says what the application must do to use the library safely, so read it first. It is written in the source,
+mostly in [doc.go](doc.go), and `go doc -all authelia.com/client/oauth2` prints that of the version which a project uses.
+
+### Finding where a requirement is met
+
+To assist an audit, the code has a comment at the lines which meet a requirement of the OWASP Application Security
+Verification Standard (ASVS) 5.0.0, or of the OAuth 2.0, OAuth 2.1, and OpenID Connect specifications. Each has the full
+identifier of the requirement, or the full name of the specification and the exact section, so in a clone of this
+repository one search finds every such comment:
+
+```shell
+grep -rnwF --include='*.go' 'ASVS v5.0.0-10.2.1' .
+grep -rnwF --include='*.go' 'OpenID Connect Core 1.0 Section 3.1.3.7' .
+grep -rnwF --include='*.go' 'OAuth 2.1 Section 4.1.3' .
+```
+
+The sections "OWASP ASVS" and "Specifications" of the package documentation have the findings of these reviews, and what
+is left for the application to do. The reviews were by the project, and are not a certification.
+
+### Examples
+
+The complete [examples](example_test.go) are:
 
 | Example                           | Shows                                                                      |
 | --------------------------------- | -------------------------------------------------------------------------- |
@@ -117,6 +139,7 @@ finalized, so support for one may change in any release.
 | --------------------------------------------------------------------------------------------------------------------------------- | :----: | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | [RFC 6749: The OAuth 2.0 Authorization Framework](https://datatracker.ietf.org/doc/html/rfc6749)                                  |   ✅   |            | Authorization Code, Client Credentials, Resource Owner Password Credentials, and Refresh Token grants; the Implicit grant only as the flow of OpenID Connect, and RFC 9700 says that the password grant MUST NOT be used |
 | [RFC 6750: Bearer Token Usage](https://datatracker.ietf.org/doc/html/rfc6750)                                                     |   ✅   |            | The `Authorization` header only                                                                                                                                                                                          |
+| [OAuth 2.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18)                                                       |   ✅   | `draft-18` | What it asks of a client; what it leaves out of OAuth 2.0 is only used when chosen                                                                                                                                       |
 | [RFC 7009: Token Revocation](https://datatracker.ietf.org/doc/html/rfc7009)                                                       |   ✅   |            |                                                                                                                                                                                                                          |
 | [RFC 7521: Assertion Framework for Client Authentication and Authorization Grants](https://datatracker.ietf.org/doc/html/rfc7521) |   ✅   |            | Through the RFC 7523 JWT profile                                                                                                                                                                                         |
 | [RFC 7523: JWT Profile for Client Authentication and Authorization Grants](https://datatracker.ietf.org/doc/html/rfc7523)         |   ✅   |            | `client_secret_jwt`, `private_key_jwt`, and the JWT bearer grant                                                                                                                                                         |
@@ -133,6 +156,7 @@ finalized, so support for one may change in any release.
 | [RFC 9396: Rich Authorization Requests](https://datatracker.ietf.org/doc/html/rfc9396)                                            |   ✅   |            | Requested in every flow, narrowed with a refresh but not with the exchange of a code, and read from tokens and introspection; what they mean is left to the application                                                  |
 | [RFC 9449: Demonstrating Proof of Possession (DPoP)](https://datatracker.ietf.org/doc/html/rfc9449)                               |   ✅   |            | Token, UserInfo and API requests, with authorization code binding and server nonces                                                                                                                                      |
 | [RFC 9470: Step Up Authentication Challenge Protocol](https://datatracker.ietf.org/doc/html/rfc9470)                              |   ✅   |            | The challenge of an API is read and can be requested; sending the end user to sign in again is left to the application                                                                                                   |
+| [RFC 9700: Best Current Practice for OAuth 2.0 Security](https://datatracker.ietf.org/doc/html/rfc9700)                           |   ✅   |            | What it asks of a client; the password grant and access tokens in the authorization response only when chosen                                                                                                            |
 | [RFC 9701: JWT Response for Token Introspection](https://datatracker.ietf.org/doc/html/rfc9701)                                   |   ✅   |            | Signed and optionally encrypted                                                                                                                                                                                          |
 | [RFC 10070: Updates to JWT Client Authentication and Authorization Grants](https://datatracker.ietf.org/doc/html/rfc10070)        |   ✅   |            | The issuer is the audience of a client assertion, with an opt-out                                                                                                                                                        |
 | [JWT Secured Authorization Response Mode (JARM)](https://openid.net/specs/oauth-v2-jarm.html)                                     |   ✅   |            | `jwt`, `query.jwt` and `form_post.jwt`, signed and optionally encrypted                                                                                                                                                  |
