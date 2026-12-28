@@ -272,7 +272,7 @@ func (c *Client) validateAnswer(ctx context.Context, state State, answer authori
 		return nil, nil
 	}
 
-	options := IDTokenOptions{Nonce: state.Nonce, RequiredSubject: state.RequiredSubject}
+	options := IDTokenOptions{Nonce: state.Nonce, State: state.State, RequiredSubject: state.RequiredSubject}
 	if !state.flow().code {
 		options = state.requirements().idTokenOptions(options, state.CreatedAt)
 	}

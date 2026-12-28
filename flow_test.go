@@ -536,6 +536,78 @@ func TestFlowCallbackShouldIgnoreAHashOfWhatIsAbsent(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestFlowStateHash(t *testing.T) {
+	code, implicit, hybrid := WithHybridFlow(""), WithImplicitFlow(ImplicitIDToken), WithHybridFlow(HybridCodeIDToken)
+
+	const (
+		matching = "matching"
+		other    = "other"
+	)
+
+	testCases := []struct {
+		name    string
+		opt     AuthorizeOption
+		require bool
+		front   string
+		direct  string
+		err     error
+		unsent  bool
+	}{
+		{name: "ShouldAcceptNoneInTheImplicitFlow", opt: implicit, unsent: true},
+		{name: "ShouldAcceptNoneInTheHybridFlow", opt: hybrid},
+		{name: "ShouldAcceptAMatchInTheImplicitFlow", opt: implicit, front: matching, unsent: true},
+		{name: "ShouldAcceptAMatchInBothIDTokens", opt: hybrid, front: matching, direct: matching},
+		{name: "ShouldAcceptAMatchInTheCodeFlow", opt: code, direct: matching},
+		{name: "ShouldRefuseAnotherInTheImplicitFlow", opt: implicit, front: other, err: ErrClaimInvalid, unsent: true},
+		{name: "ShouldRefuseAnotherBeforeTheCodeIsSent", opt: hybrid, front: other, err: ErrClaimInvalid, unsent: true},
+		{name: "ShouldRefuseAnotherOfTheTokenEndpoint", opt: hybrid, front: matching, direct: other, err: ErrClaimInvalid},
+		{name: "ShouldRefuseAnotherInTheCodeFlow", opt: code, direct: other, err: ErrClaimInvalid},
+		{name: "ShouldRequireItInTheImplicitFlow", opt: implicit, require: true, err: ErrClaimInvalid, unsent: true},
+		{name: "ShouldRequireItInTheHybridFlow", opt: hybrid, require: true, err: ErrClaimInvalid, unsent: true},
+		{name: "ShouldRefuseAnotherWhenItIsRequired", opt: hybrid, require: true, front: other, err: ErrClaimInvalid, unsent: true},
+		{name: "ShouldAcceptAMatchWhenItIsRequired", opt: implicit, require: true, front: matching, unsent: true},
+		// FAPI 1.0 Part 2: Advanced Section 5.2.2.1: the ID Token of the token endpoint may omit it.
+		{name: "ShouldNotRequireItOfTheTokenEndpoint", opt: hybrid, require: true, front: matching},
+		{name: "ShouldNotRequireItInTheCodeFlow", opt: code, require: true},
+		{name: "ShouldNotRequireItWithoutAnIDTokenInTheResponse", opt: WithHybridFlow(HybridCodeToken), require: true},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			test := newFlowTest(t, func(c *Config) { c.RequireStateHash = tc.require })
+			state := test.authorize(t, tc.opt)
+
+			claims := func(hash string) map[string]any {
+				switch hash {
+				case "":
+					return nil
+				case matching:
+					return map[string]any{claimStateHash: testTokenHash(t, state.State)}
+				default:
+					return map[string]any{claimStateHash: testTokenHash(t, hash)}
+				}
+			}
+
+			test.respond(http.StatusOK, test.tokens(t, state, claims(tc.direct)))
+
+			result, err := test.client.Callback(t.Context(), state, state.ResponseMode.delivery(), test.response(t, state, claims(tc.front)))
+			assert.Equal(t, tc.unsent, len(test.token.requests) == 0)
+
+			if tc.err != nil {
+				require.ErrorIs(t, err, tc.err)
+				assert.ErrorContains(t, err, "'s_hash'")
+				assert.Nil(t, result)
+				assertNoSecrets(t, err, state)
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.NotNil(t, result.IDToken)
+		})
+	}
+}
+
 func TestFlowReadCallback(t *testing.T) {
 	test := newFlowTest(t, nil)
 	state := test.authorize(t, WithHybridFlow(HybridCodeIDTokenToken))

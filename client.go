@@ -228,6 +228,13 @@ type Config struct {
 	// that does when this is false, and an ID Token which has a nonce although none was sent.
 	DisableNonce bool
 
+	// RequireStateHash requires an 's_hash' claim, the hash of the State, in every ID Token of an authorization response, as
+	// FAPI 1.0 Part 2: Advanced does of the response type 'code id_token'. When it is false the claim may be absent there, as
+	// OpenID Connect Core 1.0 does not have it. One which is present must match regardless, also in an ID Token of the token
+	// endpoint, which never has to have it. It has no effect on a response without an ID Token, such as those of the
+	// Authorization Code Flow and [HybridCodeToken].
+	RequireStateHash bool
+
 	// RequestObjects, from [NewRequestObjects], signs the parameters of every authorization request into a request object,
 	// as defined by RFC 9101, so that they cannot be changed on the way to the server. Only the configuration turns this on:
 	// a server which requires it while this is nil is an error from [Client.Authorize].

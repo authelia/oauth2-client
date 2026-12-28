@@ -82,6 +82,10 @@ type IDTokenOptions struct {
 	// AccessToken is the access token issued with the ID Token. It is required when there is an 'at_hash' claim.
 	AccessToken string
 
+	// State is the 'state' of the authorization request, whose hash an 's_hash' claim must be. The claim is not checked when
+	// this is empty.
+	State string
+
 	// AuthTimeNotBefore is the earliest acceptable 'auth_time', which is then a required claim. The leeway of the client is
 	// applied. When this is zero the claim may be absent, but one which is not a number or is in the future is refused,
 	// unless [Config.AllowInvalidAuthTime] is set, which has no effect with this.
@@ -106,7 +110,7 @@ type IDTokenOptions struct {
 }
 
 // Format implements [fmt.Formatter], writing the output of [IDTokenOptions.String] for every verb, so that no verb
-// prints the nonce or access token.
+// prints the nonce, access token or state.
 func (o IDTokenOptions) Format(state fmt.State, _ rune) {
 	_, _ = io.WriteString(state, o.String())
 }
@@ -117,7 +121,8 @@ func (o IDTokenOptions) LogValue() slog.Value {
 	return slog.StringValue(o.String())
 }
 
-// String implements [fmt.Stringer]. It has neither the nonce, the access token nor the subject, so that it is safe to log.
+// String implements [fmt.Stringer]. It has neither the nonce, the access token, the state nor the subject, so that it is
+// safe to log.
 func (o IDTokenOptions) String() string {
 	notBefore := "unset"
 	if !o.AuthTimeNotBefore.IsZero() {
@@ -272,6 +277,9 @@ func (c *Client) checkClaims(claims Claims, alg SigningAlg, opts IDTokenOptions)
 			}
 
 			return checkAccessTokenHash(claims, alg, opts.AccessToken)
+		},
+		func() error {
+			return checkStateHash(claims, alg, opts.State, c.config.RequireStateHash && opts.answer != nil)
 		},
 		// ASVS v5.0.0-6.8.4: what was required of the authentication, by 'auth_time' and 'acr', is checked.
 		func() error { return c.checkAuthTime(claims, opts, now) },
@@ -450,6 +458,15 @@ func checkAccessTokenHash(claims Claims, alg SigningAlg, accessToken string) err
 		// OpenID Connect Core 1.0 Section 3.1.3.8: an 'at_hash' claim must match the access token.
 		return checkTokenHash(claims, claimAccessTokenHash, alg, accessToken)
 	}
+}
+
+func checkStateHash(claims Claims, alg SigningAlg, state string, required bool) error {
+	if _, present := claims[claimStateHash]; !required && (!present || state == "") {
+		return nil
+	}
+
+	// FAPI 1.0 Part 2: Advanced Section 5.2.3.1: the 's_hash' claim must match the 'state' of the authorization response.
+	return checkTokenHash(claims, claimStateHash, alg, state)
 }
 
 func checkTokenHash(claims Claims, claim string, alg SigningAlg, token string) error {

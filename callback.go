@@ -70,8 +70,9 @@ type callbackOptions struct{}
 //  12. The response has what the State.ResponseType asks for, and the rest is ignored: a code, else [ErrCodeMissing], and
 //     in the other flows an ID Token, else [ErrIDTokenMissing], and a Bearer access token, else [ErrResponseInvalid].
 //     That ID Token passes [Client.ValidateIDToken] with the nonce of the state, and its 'at_hash' and 'c_hash' are those
-//     of the access token and of the code beside it, else [ErrClaimInvalid]. In the Implicit Flow it also meets the
-//     requirements of the state as in step 14, which ends the flow.
+//     of the access token and of the code beside it, else [ErrClaimInvalid]. So is an 's_hash' which is not that of the
+//     'state', or which is absent with [Config.RequireStateHash]. In the Implicit Flow it also meets the requirements of
+//     the state as in step 14, which ends the flow.
 //  13. The code is exchanged for the tokens, and is sent no more than once, except for the second method of
 //     [ClientSecretTryBoth] and for a DPoP proof which the server asks to have with a nonce, RFC 9449 Section 8, when
 //     the request is repeated with that nonce. With State.DPoPThumbprint the request has a proof of the key of that
@@ -83,9 +84,9 @@ type callbackOptions struct{}
 //     [Config.IDTokenEncryption] when the decryption keys cannot be obtained, [ErrKeysUnavailable].
 //  14. When the 'openid' scope was requested there is an ID Token, else [ErrIDTokenMissing], which passes
 //     [Client.ValidateIDToken] with the nonce and requirements of the state, and has no nonce with
-//     State.NonceDisabled. In the Hybrid Flow its 'sub' is that of the ID Token of step 12, if any, else
-//     [ErrClaimInvalid]. An end user who may meet a requirement by signing in again is [ErrAuthenticationUnmet], as is
-//     an error response of step 11 which says so.
+//     State.NonceDisabled. An 's_hash', when present, is that of the 'state'. In the Hybrid Flow its 'sub' is that of
+//     the ID Token of step 12, if any, else [ErrClaimInvalid]. An end user who may meet a requirement by signing in
+//     again is [ErrAuthenticationUnmet], as is an error response of step 11 which says so.
 //
 // Metadata which is not yet known is obtained before a signed response is verified, and otherwise before the code is
 // sent, which can fail with [ErrDiscoveryFailed]. An error which is that and also [ErrIssuerMismatch] is about the
@@ -179,7 +180,7 @@ func (c *Client) finishCallback(ctx context.Context, state State, parameters url
 
 	// ASVS v5.0.0-10.5.1: the ID Token must have the nonce of the request, or none when the request had none.
 	validation := state.requirements().idTokenOptions(IDTokenOptions{
-		Nonce: state.Nonce, SkipNonce: state.NonceDisabled, noNonce: state.NonceDisabled, AccessToken: token.AccessToken, direct: true,
+		Nonce: state.Nonce, SkipNonce: state.NonceDisabled, noNonce: state.NonceDisabled, AccessToken: token.AccessToken, State: state.State, direct: true,
 	}, state.CreatedAt)
 
 	validated, err := c.ValidateIDToken(ctx, idToken, validation)

@@ -88,6 +88,7 @@ func TestWireNames(t *testing.T) {
 		{claimNonce, "nonce"},
 		{claimNotBefore, "nbf"},
 		{claimSessionID, "sid"},
+		{claimStateHash, "s_hash"},
 		{ClaimSubject, "sub"},
 		{claimTokenIntrospection, "token_introspection"},
 		{headerAccept, "Accept"},
