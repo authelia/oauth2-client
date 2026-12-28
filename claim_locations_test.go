@@ -38,7 +38,7 @@ func TestResultClaimLocations(t *testing.T) {
 
 		// OpenID Connect Core 1.0 Section 2.
 		{name: "ShouldHaveTheClaimsOfTheIDTokenThere", scopes: all, token: access, have: []string{
-			"iss", "aud", "exp", "iat", "auth_time", "nonce", "acr", "amr", "azp", "at_hash", "c_hash", "sid",
+			"iss", "aud", "exp", "iat", "auth_time", "nonce", "acr", "amr", "azp", "at_hash", "c_hash", "s_hash", "sid",
 		}, expected: idToken},
 
 		// OpenID Connect Core 1.0 Section 5.3.2.

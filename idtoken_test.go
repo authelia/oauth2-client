@@ -115,6 +115,13 @@ func TestValidateIDToken(t *testing.T) {
 		{name: "ShouldRefuseEmptyAccessTokenHash", claims: set{claimAccessTokenHash: ""}, opts: func(o *IDTokenOptions) { o.AccessToken = testAccessToken }, err: ErrClaimInvalid, message: "'at_hash' claim is not a non-empty string"},
 		{name: "ShouldRefuseNumericAccessTokenHash", claims: set{claimAccessTokenHash: 1}, opts: func(o *IDTokenOptions) { o.AccessToken = testAccessToken }, err: ErrClaimInvalid, message: "'at_hash' claim is not a non-empty string"},
 		{name: "ShouldRefuseNullAccessTokenHash", claims: set{claimAccessTokenHash: json.RawMessage("null")}, opts: func(o *IDTokenOptions) { o.AccessToken = testAccessToken }, err: ErrClaimInvalid, message: "'at_hash' claim is not a non-empty string"},
+		{name: "ShouldPassStateHash", claims: set{claimStateHash: testTokenHash(t, "state")}, opts: func(o *IDTokenOptions) { o.State = "state" }},
+		{name: "ShouldPassStateHashWithoutState", claims: set{claimStateHash: "unknown"}},
+		{name: "ShouldPassStateWithoutStateHash", opts: func(o *IDTokenOptions) { o.State = "state" }},
+		{name: "ShouldRefuseAnotherStateHash", claims: set{claimStateHash: secret}, opts: func(o *IDTokenOptions) { o.State = "state" }, err: ErrClaimInvalid, message: "'s_hash' claim does not match"},
+		{name: "ShouldRefuseEmptyStateHash", claims: set{claimStateHash: ""}, opts: func(o *IDTokenOptions) { o.State = "state" }, err: ErrClaimInvalid, message: "'s_hash' claim is not a non-empty string"},
+		{name: "ShouldRefuseNumericStateHash", claims: set{claimStateHash: 1}, opts: func(o *IDTokenOptions) { o.State = "state" }, err: ErrClaimInvalid, message: "'s_hash' claim is not a non-empty string"},
+		{name: "ShouldRefuseNullStateHash", claims: set{claimStateHash: json.RawMessage("null")}, opts: func(o *IDTokenOptions) { o.State = "state" }, err: ErrClaimInvalid, message: "'s_hash' claim is not a non-empty string"},
 		{name: "ShouldRefuseAccessTokenHashWithoutAccessToken", claims: set{claimAccessTokenHash: testAccessHash}, err: ErrClaimInvalid, message: "'at_hash' claim cannot be checked"},
 		{name: "ShouldRefuseAbsentACR", opts: func(o *IDTokenOptions) { o.RequiredACR = []string{"gold", ""} }, err: ErrClaimInvalid, message: "'acr'"},
 		{name: "ShouldRefuseAnotherACR", claims: set{ClaimACR: secret}, opts: func(o *IDTokenOptions) { o.RequiredACR = []string{"gold"} }, err: ErrClaimInvalid, message: "'acr'"},
@@ -337,6 +344,13 @@ func TestAccessTokenHash(t *testing.T) {
 		assert.Equal(t, "LDktKdoQak3Pk0cnXxCltA", actual)
 	})
 
+	// FAPI 1.0 Part 2: Advanced Appendix A.1 and A.2.
+	t.Run("ShouldMatchTheStateHashOfTheExampleOfFAPI", func(t *testing.T) {
+		actual, ok := tokenHash(SigningAlgPS256, "VgSUIEnflnDxTe1vAtr54o")
+		assert.True(t, ok)
+		assert.Equal(t, "9s6CBbOxiKE65d9-Qr0QIQ", actual)
+	})
+
 	t.Run("ShouldRefuseAnUnknownAlgorithm", func(t *testing.T) {
 		for _, alg := range []SigningAlg{"", algNone, "HS1", "rs256"} {
 			actual, ok := tokenHash(alg, testAccessToken)
@@ -354,7 +368,7 @@ func TestIDTokenShouldRedact(t *testing.T) {
 	const raw = "header.payload.signature"
 
 	token := IDToken{Raw: raw, Claims: Claims{claimIssuer: testIDTokenIssuer + "\n", ClaimSubject: "john", "email": "john@example.com"}}
-	opts := IDTokenOptions{Nonce: testNonce, AccessToken: testAccessToken, RequiredACR: []string{"gold"}}
+	opts := IDTokenOptions{Nonce: testNonce, AccessToken: testAccessToken, State: "secret-state", RequiredACR: []string{"gold"}}
 
 	testCases := []struct {
 		name     string

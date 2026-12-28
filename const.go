@@ -237,6 +237,7 @@ const (
 	claimNonce               = "nonce"
 	claimNotBefore           = "nbf"
 	claimSessionID           = "sid"
+	claimStateHash           = "s_hash"
 	claimTokenIntrospection  = "token_introspection"
 )
 
@@ -567,6 +568,6 @@ var (
 
 	idTokenOwnClaims = []string{
 		claimIssuer, ClaimSubject, claimAudience, claimExpiry, claimIssuedAt, ClaimAuthTime, claimNonce, ClaimACR, ClaimAMR,
-		claimAuthorizedParty, claimAccessTokenHash, claimCodeHash, claimSessionID,
+		claimAuthorizedParty, claimAccessTokenHash, claimCodeHash, claimStateHash, claimSessionID,
 	}
 )
