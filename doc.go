@@ -622,6 +622,9 @@
 //     calls [Client.Callback], as RFC 9700 Section 4.4.2 describes. With [Client.ReadCallback], choose the client by the
 //     URI at which the response arrived: Exchange then refuses a State of another client or issuer.
 //
+// Each issuer is that of one server only (RFC 9207 Section 4). An application which lets someone configure a server must not
+// accept an issuer which another server already has. [NewClients] refuses this for the endpoints of [Config.Metadata].
+//
 // [Clients] can choose the client, and is optional. [NewClients] takes the ones which the application has made.
 // [Clients.ForState] returns the client which began a login, by the [State] which the application bound to the browser,
 // [Clients.Get] the one of a stored [Result] or [LogoutState], and [Clients.BackChannelLogout] validates a Logout Token at

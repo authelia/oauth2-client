@@ -55,7 +55,7 @@ func (r AuthorizationRequest) GoString() string {
 
 // Authorize starts an authorization code flow with PKCE, which is an OpenID Connect authentication when the scopes
 // include 'openid'. [WithImplicitFlow] and [WithHybridFlow] start the other flows of OpenID Connect. The redirect URI must
-// be absolute and have no fragment.
+// be absolute and have no fragment, and its query must have no parameter of an authorization response, such as 'state'.
 //
 // The caller redirects the browser to the URL of the result, and stores its State for the response. The request is pushed
 // to the server first with [WithPAR], [Config.RequirePAR] or when the metadata requires it.
@@ -73,9 +73,8 @@ func (r AuthorizationRequest) GoString() string {
 // With [Config.RequestObjects] the parameters are sent in a signed request object, and the query of the URL or the pushed
 // request has only what must be beside it.
 func (c *Client) Authorize(ctx context.Context, redirectURI string, opts ...AuthorizeOption) (*AuthorizationRequest, error) {
-	// OAuth 2.0 Section 3.1.2, OAuth 2.1 Section 2.3: the redirect URI must be absolute and have no fragment.
-	if !isAbsoluteURI(redirectURI) {
-		return nil, fmt.Errorf("%w: the redirect uri must be an absolute uri without a fragment", ErrOptionInvalid)
+	if err := checkRedirectURI(redirectURI); err != nil {
+		return nil, err
 	}
 
 	options, err := newAuthorizeOptions(c.config, redirectURI, opts)
@@ -254,6 +253,26 @@ func (c *Client) checkProtections(resolved *resolvedMetadata, options *authorize
 	}
 
 	return c.checkRequestObjects(resolved)
+}
+
+func checkRedirectURI(redirectURI string) error {
+	parsed, err := url.Parse(redirectURI)
+
+	// OAuth 2.0 Section 3.1.2, OAuth 2.1 Section 2.3: the redirect URI must be absolute and have no fragment.
+	if err != nil || !isAbsoluteURI(redirectURI) {
+		return fmt.Errorf("%w: the redirect uri must be an absolute uri without a fragment", ErrOptionInvalid)
+	}
+
+	query := parsed.Query()
+
+	// OAuth 2.1 Section 2.3: the query of the redirect URI has no parameter which is defined for the response.
+	for _, name := range append(slices.Clone(singleParameters), paramSessionState) {
+		if query.Has(name) {
+			return fmt.Errorf("%w: the query of the redirect uri must not have the %s parameter, which is one of the response", ErrOptionInvalid, name)
+		}
+	}
+
+	return nil
 }
 
 func parseEndpoint(name Endpoint, value string) (*url.URL, url.Values, error) {

@@ -26,9 +26,13 @@ type clientKey struct {
 // NewClients returns the [Clients] which has the given ones. A nil [Client], and two with the same [Config.Issuer] and
 // [Config.ClientID], are [ErrConfigInvalid].
 //
+// So are two with the same issuer when the authorization or token endpoint of their [Config.Metadata] differs, also when
+// only one of them sets it: they would be for two servers, and the issuer could not tell their responses apart.
+//
 // When some of them share a redirect URI, set [Config.SharedRedirectURI] of each.
 func NewClients(clients ...*Client) (*Clients, error) {
 	found := make(map[clientKey]*Client, len(clients))
+	issuers := make(map[string]*Client, len(clients))
 
 	for _, client := range clients {
 		if client == nil {
@@ -41,10 +45,20 @@ func NewClients(clients ...*Client) (*Clients, error) {
 			return nil, fmt.Errorf("%w: there are two clients with the id %q and the issuer %q", ErrConfigInvalid, key.clientID, key.issuer)
 		}
 
-		found[key] = client
+		if other, ok := issuers[key.issuer]; ok && !sameEndpoints(client.config.Metadata, other.config.Metadata) {
+			return nil, fmt.Errorf("%w: the clients of the issuer %q must have the same Config.Metadata.AuthorizationEndpoint and Config.Metadata.TokenEndpoint",
+				ErrConfigInvalid, key.issuer)
+		}
+
+		found[key], issuers[key.issuer] = client, client
 	}
 
 	return &Clients{clients: found}, nil
+}
+
+func sameEndpoints(a, b Metadata) bool {
+	// RFC 9207 Section 4: an issuer is that of only one server, also when its endpoints are configured.
+	return a.AuthorizationEndpoint == b.AuthorizationEndpoint && a.TokenEndpoint == b.TokenEndpoint
 }
 
 // Get returns the [Client] with the issuer and client ID, such as those of a [LogoutState] or a [Result] which the

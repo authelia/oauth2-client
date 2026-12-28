@@ -301,6 +301,9 @@ func TestAuthorizeChecks(t *testing.T) {
 		{name: "ShouldRefuseABlankRedirectURI", redirect: " ", err: ErrOptionInvalid, message: "redirect"},
 		{name: "ShouldRefuseARelativeRedirectURI", redirect: "/private-cb", err: ErrOptionInvalid, message: "redirect"},
 		{name: "ShouldRefuseARedirectURIWithAFragment", redirect: testRedirectURI + "#private", err: ErrOptionInvalid, message: "redirect"},
+		{name: "ShouldRefuseARedirectURIWithAState", redirect: testRedirectURI + "?a=b&state=private", err: ErrOptionInvalid, message: "state"},
+		{name: "ShouldRefuseARedirectURIWithAnEmptyCode", redirect: testRedirectURI + "?code", err: ErrOptionInvalid, message: "code"},
+		{name: "ShouldRefuseARedirectURIWithASessionState", redirect: testRedirectURI + "?session_state=private", err: ErrOptionInvalid, message: "session_state"},
 		{name: "ShouldRefuseARedirectURIWithAnEmptyFragment", redirect: testRedirectURI + "?private#", err: ErrOptionInvalid, message: "redirect"},
 	}
 

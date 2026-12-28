@@ -171,6 +171,42 @@ func TestEndSessionShouldRefuseAnOption(t *testing.T) {
 	}
 }
 
+func TestEndSessionInsecureRedirect(t *testing.T) {
+	const insecure = "http://app.example.com/logged-out"
+
+	testCases := []struct {
+		name  string
+		auth  ClientAuth
+		allow bool
+		have  string
+		err   error
+	}{
+		{name: "ShouldRefuseAPublicClient", auth: NoClientSecret(), have: insecure, err: ErrOptionInvalid},
+		{name: "ShouldAcceptAPublicClientWhenAllowed", auth: NoClientSecret(), allow: true, have: insecure},
+		{name: "ShouldAcceptALoopbackHost", auth: NoClientSecret(), have: "http://127.0.0.1:8080/logged-out"},
+		{name: "ShouldAcceptAPrivateUseScheme", auth: NoClientSecret(), have: "com.example.app:/logged-out"},
+		{name: "ShouldAcceptAConfidentialClient", auth: ClientSecretBasic(testSecret), have: insecure},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			test := newLogoutTest(t, nil, func(c *Config) { c.Auth, c.AllowInsecureRedirectURI = tc.auth, tc.allow })
+
+			request, err := test.client.EndSession(t.Context(), WithPostLogoutRedirect(tc.have))
+			require.ErrorIs(t, err, tc.err)
+
+			if tc.err != nil {
+				assert.Zero(t, test.provider.calls.Load())
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.have, request.FormFields.Get(paramPostLogoutRedirectURI))
+		})
+	}
+}
+
 func TestEndSessionEndpoint(t *testing.T) {
 	const query = "?tenant=a&tenant=b&client_id=other&id_token_hint=old&post_logout_redirect_uri=old&state=fixed&ui_locales=de"
 

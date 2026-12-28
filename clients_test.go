@@ -21,6 +21,14 @@ func TestNewClients(t *testing.T) {
 	otherID := newIDTokenClient(t, keys, func(c *Config) { c.ClientID = "other" })
 	otherIssuer := newIDTokenClient(t, keys, func(c *Config) { c.Issuer = "https://other.example.com" })
 
+	endpoints := func(id, authorization, token string) *Client {
+		return newIDTokenClient(t, keys, func(c *Config) {
+			c.ClientID, c.Metadata.AuthorizationEndpoint, c.Metadata.TokenEndpoint = id, authorization, token
+		})
+	}
+
+	const authorization, token = "https://op.example.com/authorize", "https://op.example.com/token"
+
 	testCases := []struct {
 		name     string
 		have     []*Client
@@ -30,6 +38,10 @@ func TestNewClients(t *testing.T) {
 		{name: "ShouldAcceptOne", have: []*Client{first}},
 		{name: "ShouldAcceptAnotherClientID", have: []*Client{first, otherID}},
 		{name: "ShouldAcceptAnotherIssuer", have: []*Client{first, otherIssuer}},
+		{name: "ShouldAcceptTheSameEndpoints", have: []*Client{endpoints("a", authorization, token), endpoints("b", authorization, token)}},
+		{name: "ShouldRefuseAnotherAuthorizationEndpoint", have: []*Client{endpoints("a", authorization, token), endpoints("b", authorization+"2", token)}, expected: ErrConfigInvalid},
+		{name: "ShouldRefuseAnotherTokenEndpoint", have: []*Client{endpoints("a", authorization, token), endpoints("b", authorization, token+"2")}, expected: ErrConfigInvalid},
+		{name: "ShouldRefuseATokenEndpointOfOnlyOne", have: []*Client{endpoints("a", authorization, ""), endpoints("b", authorization, token)}, expected: ErrConfigInvalid},
 		{name: "ShouldRefuseNil", have: []*Client{first, nil}, expected: ErrConfigInvalid},
 		{name: "ShouldRefuseTheSameClient", have: []*Client{first, first}, expected: ErrConfigInvalid},
 		{name: "ShouldRefuseTheSameIssuerAndClientID", have: []*Client{first, newIDTokenClient(t, keys, nil)}, expected: ErrConfigInvalid},

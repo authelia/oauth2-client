@@ -298,7 +298,8 @@ type Config struct {
 	// is not a loopback one, for an application which cannot be reached with 'https'. Anyone on the network can then read
 	// the code and the state, or change the answer, and take over the login. When it is false, [Client.Authorize] refuses
 	// such a URI as [ErrOptionInvalid]. A loopback host and a private-use scheme are always accepted, and the Implicit and
-	// Hybrid Flows never use such a URI.
+	// Hybrid Flows never use such a URI. It also lets a client with [NoClientSecret] use one in [WithPostLogoutRedirect],
+	// which a client that authenticates always can.
 	AllowInsecureRedirectURI bool
 
 	// AllowMissingTokenType takes a token response without a 'token_type', which OAuth 2.0 Section 5.1 requires, to be

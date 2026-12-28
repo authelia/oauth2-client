@@ -38,6 +38,7 @@ func TestNewClient(t *testing.T) {
 		{name: "ShouldRefuseUnknownDiscoveryMode", modify: func(c *Config) { c.Discovery = DiscoveryDisabled + 1 }},
 		{name: "ShouldRefuseNegativeDiscoveryMode", modify: func(c *Config) { c.Discovery = -1 }},
 		{name: "ShouldRefuseUnknownResponseMode", modify: func(c *Config) { c.ResponseMode = "unknown" }},
+		{name: "ShouldRefuseAFragmentOfTheTokenEndpoint", modify: func(c *Config) { c.Metadata.TokenEndpoint = "https://idp.example.com/token#a" }, message: metadataTokenEndpoint},
 		{name: "ShouldRefuseInsecureAuthorizationEndpoint", modify: func(c *Config) { c.Metadata.AuthorizationEndpoint = insecure }, insecure: true},
 		{name: "ShouldRefuseInsecureTokenEndpoint", modify: func(c *Config) { c.Metadata.TokenEndpoint = insecure }, insecure: true},
 		{name: "ShouldRefuseInsecureUserInfoEndpoint", modify: func(c *Config) { c.Metadata.UserInfoEndpoint = insecure }, insecure: true},

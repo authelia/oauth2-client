@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/url"
+	"slices"
 	"time"
 )
 
@@ -124,8 +125,9 @@ type endSessionOptions struct {
 }
 
 // WithPostLogoutRedirect asks the server to send the browser to this URI after the logout, with the
-// 'post_logout_redirect_uri' parameter. It must be absolute, have no fragment and be registered with the server. It also
-// sends a 'state' parameter, and LogoutRequest.State is then what checks the return, see [Client.EndSessionCallback].
+// 'post_logout_redirect_uri' parameter. It must be absolute, have no fragment and be registered with the server. For
+// a client with [NoClientSecret] it must not use the 'http' scheme, except with a loopback host, unless
+// [Config.AllowInsecureRedirectURI] is set. It also sends a 'state' parameter, and LogoutRequest.State is then what checks the return, see [Client.EndSessionCallback].
 func WithPostLogoutRedirect(uri string) EndSessionOption {
 	return endSessionOption(func(o *endSessionOptions) error {
 		if !isAbsoluteURI(uri) {
@@ -156,6 +158,12 @@ func (c *Client) EndSession(ctx context.Context, opts ...EndSessionOption) (*Log
 		if err := opt.applyEndSession(options); err != nil {
 			return nil, err
 		}
+	}
+
+	// OpenID Connect RP-Initiated Logout 1.0 Section 2: only a confidential client may use an 'http' URI for the return.
+	if slices.Contains(c.config.Auth.Methods(), methodNone) && !c.config.AllowInsecureRedirectURI && !isProtectedRedirect(options.redirectURI) {
+		return nil, fmt.Errorf("%w: the post logout redirect uri of a public client must not use the http scheme, except with a loopback host, without Config.AllowInsecureRedirectURI",
+			ErrOptionInvalid)
 	}
 
 	resolved, err := c.resolve(ctx)

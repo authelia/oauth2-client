@@ -235,6 +235,8 @@ func TestResolveFailures(t *testing.T) {
 	}{
 		{name: "ShouldRefuseIssuerWithTrailingSlash", changes: map[string]any{metadataIssuer: "/"}, errs: []error{ErrDiscoveryFailed, ErrIssuerMismatch}},
 		{name: "ShouldRefuseMissingIssuer", changes: map[string]any{metadataIssuer: nil}, errs: []error{ErrDiscoveryFailed, ErrIssuerMismatch}},
+		{name: "ShouldRefuseAFragmentOfTheAuthorizationEndpoint", changes: map[string]any{metadataAuthorizationEndpoint: "https://a/b#c"}, errs: []error{ErrDiscoveryFailed, ErrMetadataUnsupported}},
+		{name: "ShouldRefuseAnEmptyFragmentOfTheTokenEndpoint", changes: map[string]any{metadataTokenEndpoint: "https://a/b#"}, errs: []error{ErrDiscoveryFailed, ErrMetadataUnsupported}},
 		{name: "ShouldRefuseInsecureAuthorizationEndpoint", changes: map[string]any{metadataAuthorizationEndpoint: "http://a/b"}, errs: []error{ErrDiscoveryFailed, ErrURLInsecure}},
 		{name: "ShouldRefuseInsecureTokenEndpoint", changes: map[string]any{metadataTokenEndpoint: "http://a/b"}, errs: []error{ErrDiscoveryFailed, ErrURLInsecure}},
 		{name: "ShouldRefuseInsecureUserInfoEndpoint", changes: map[string]any{metadataUserInfoEndpoint: "http://a/b"}, errs: []error{ErrDiscoveryFailed, ErrURLInsecure}},

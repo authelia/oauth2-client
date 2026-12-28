@@ -5,7 +5,9 @@
 package oauth2
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 )
 
 // Metadata is the metadata of an authorization server, as defined by RFC 8414 and OpenID Connect Discovery 1.0. It has
@@ -327,6 +329,12 @@ func checkMetadataURLs(allowLoopback bool, urls ...metadataURL) error {
 
 		if err := checkURL(endpoint.name, endpoint.value, allowLoopback); err != nil {
 			return err
+		}
+
+		// OAuth 2.0 Section 3.1, OAuth 2.1 Section 3.1: the authorization endpoint has no fragment.
+		// OAuth 2.0 Section 3.2, OAuth 2.1 Section 3.2: the token endpoint has no fragment.
+		if (endpoint.name == metadataAuthorizationEndpoint || endpoint.name == metadataTokenEndpoint) && strings.Contains(endpoint.value, "#") {
+			return fmt.Errorf("%w: the %s must not have a fragment", ErrMetadataUnsupported, endpoint.name)
 		}
 	}
 
