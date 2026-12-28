@@ -97,7 +97,7 @@ func Example_login() {
 
 		// The end user is identified by the issuer and subject together, never by a claim such as the email address.
 		log.Printf("signed in %q of %q as %q", result.IDToken.Claims.Subject(), result.Issuer,
-			info.Claims.String(oauth2.ClaimPreferredUsername))
+			info.Claims.PreferredUsername())
 
 		// The application creates its own session for the end user, with a new identifier, and redirects the browser.
 		// Example_logout ends it again.
@@ -475,7 +475,7 @@ func ExampleWithClaims() {
 			return "", err
 		}
 
-		address := info.Claims.String(oauth2.ClaimEmail)
+		address := info.Claims.Email()
 		if address == "" {
 			return "", errors.New("the server did not return an email address")
 		}
@@ -1202,7 +1202,7 @@ func usable(answer *oauth2.Introspection, audience string, now time.Time) bool {
 		return false
 	}
 
-	expiry, ok := answer.Claims.Time("exp")
+	expiry, ok := answer.Claims.Expiry()
 	if !ok || !now.Before(expiry) {
 		return false
 	}
@@ -1255,7 +1255,7 @@ func (s *appSessions) begin(w http.ResponseWriter, result *oauth2.Result) {
 
 	if result.IDToken != nil {
 		session.subject = result.IDToken.Claims.Subject()
-		session.sid = result.IDToken.Claims.String("sid")
+		session.sid = result.IDToken.Claims.SessionID()
 	}
 
 	id := rand.Text()

@@ -303,7 +303,7 @@
 //
 //   - the issuer, Result.Issuer, which a [LogoutToken] has as its Issuer;
 //   - the subject, Result.IDToken.Claims.Subject();
-//   - the session ID of the server, Result.IDToken.Claims.String("sid"), which is empty when the server sends none.
+//   - the session ID of the server, Result.IDToken.Claims.SessionID(), which is empty when the server sends none.
 //
 // Keep the 'sid' of the login: the ID Token of a later refresh may have none. A server which sends a 'sid' in a Logout
 // Token may not put one in its ID Tokens, so a session without one is ended by its subject when the token has a

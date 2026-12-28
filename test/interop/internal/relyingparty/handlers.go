@@ -40,7 +40,7 @@ func (s *AppSessions) Begin(w http.ResponseWriter, result *oauth2.Result) {
 
 	if result.IDToken != nil {
 		session.Subject = result.IDToken.Claims.Subject()
-		session.SID = result.IDToken.Claims.String("sid")
+		session.SID = result.IDToken.Claims.SessionID()
 	}
 
 	id := rand.Text()

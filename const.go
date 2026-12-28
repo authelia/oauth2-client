@@ -106,6 +106,37 @@ const (
 	ClaimAMR = "amr"
 )
 
+// The claims which OpenID Connect for Identity Assurance Claims Registration 1.0 defines about the end user, for
+// [ClaimsRequest] and [Claims].
+const (
+	// ClaimPlaceOfBirth is the place of birth, a JSON object.
+	ClaimPlaceOfBirth = "place_of_birth"
+
+	// ClaimNationalities are the nationalities, as ICAO country codes.
+	ClaimNationalities = "nationalities"
+
+	// ClaimBirthFamilyName is the family names at birth.
+	ClaimBirthFamilyName = "birth_family_name"
+
+	// ClaimBirthGivenName is the given names at birth.
+	ClaimBirthGivenName = "birth_given_name"
+
+	// ClaimBirthMiddleName is the middle names at birth.
+	ClaimBirthMiddleName = "birth_middle_name"
+
+	// ClaimSalutation is the salutation, such as 'Mr'.
+	ClaimSalutation = "salutation"
+
+	// ClaimTitle is the title, such as 'Dr'.
+	ClaimTitle = "title"
+
+	// ClaimMSISDN is the mobile phone number, in the format of ITU-T E.164.
+	ClaimMSISDN = "msisdn"
+
+	// ClaimAlsoKnownAs is a stage name, religious name or other alias.
+	ClaimAlsoKnownAs = "also_known_as"
+)
+
 // The Authentication Context Class References of OpenID Connect Extended Authentication Profile (EAP) ACR Values 1.0, for
 // [WithRequiredACR] and [WithACRValues]. Others are agreed with the server.
 const (
