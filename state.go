@@ -12,15 +12,20 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/tinylib/msgp/msgp"
 )
 
 // State is what must be known about an authorization request to accept its response. The caller stores it after
 // [Client.Authorize] and gives it back with the response, which may be to another process, so its JSON form is stable.
 //
+// Its MessagePack form is stable too and about half the size, for a store with little space such as a cookie or a cache. It
+// is that of [State.MarshalMsg], and a type which is encoded by code of github.com/tinylib/msgp can have a State in it.
+//
 // The library cannot enforce that a State is used only once. The caller must bind it to the browser which the request is
 // for, for example with a cookie or a server side session, and delete it before it handles the callback.
 //
-// Warning: a State marshals its secrets to JSON, so that it can be stored. It is redacted when it is formatted or is
+// Warning: a State marshals its secrets to JSON and MessagePack, so that it can be stored. It is redacted when it is formatted or is
 // itself the value which is logged, but a struct, slice or map which has one must not be logged with a JSON handler.
 type State struct {
 	// Version is the version of this format, which is that of the content: 1, plus 1 with a DPoPThumbprint, plus 2 with
@@ -129,6 +134,78 @@ func (s State) GoString() string {
 	return s.String()
 }
 
+// MarshalMsg implements [msgp.Marshaler], appending the MessagePack form to b. It has the secrets, and is not encrypted.
+//
+// A time has the precision of a nanosecond and becomes UTC. One which is not zero and is before the year 1678 or after 2262
+// is [ErrStateInvalid].
+func (s State) MarshalMsg(b []byte) ([]byte, error) {
+	message, err := newStateMessage(s)
+	if err != nil {
+		return b, err
+	}
+
+	return message.MarshalMsg(b)
+}
+
+// UnmarshalMsg implements [msgp.Unmarshaler], replacing the whole State with that of [State.MarshalMsg] at the start of b
+// and returning the bytes after it. The State is not changed when it fails, which is [ErrStateInvalid]. As with JSON,
+// whether the State is one which the client accepts is only checked when it is used.
+func (s *State) UnmarshalMsg(b []byte) ([]byte, error) {
+	message := stateMessage{}
+
+	rest, err := message.UnmarshalMsg(b)
+	if err != nil {
+		return b, fmt.Errorf("%w: %w", ErrStateInvalid, err)
+	}
+
+	state, err := message.state()
+	if err != nil {
+		return b, err
+	}
+
+	*s = state
+
+	return rest, nil
+}
+
+// EncodeMsg implements [msgp.Encodable], writing what [State.MarshalMsg] returns.
+func (s State) EncodeMsg(writer *msgp.Writer) error {
+	message, err := newStateMessage(s)
+	if err != nil {
+		return err
+	}
+
+	return message.EncodeMsg(writer)
+}
+
+// DecodeMsg implements [msgp.Decodable], reading what [State.UnmarshalMsg] does. A failure to read is returned as it is.
+func (s *State) DecodeMsg(reader *msgp.Reader) error {
+	message := stateMessage{}
+
+	if err := message.DecodeMsg(reader); err != nil {
+		return err
+	}
+
+	state, err := message.state()
+	if err != nil {
+		return err
+	}
+
+	*s = state
+
+	return nil
+}
+
+// Msgsize implements [msgp.Sizer] with an upper bound of the size of the MessagePack form.
+func (s State) Msgsize() int {
+	message, err := newStateMessage(s)
+	if err != nil {
+		return 0
+	}
+
+	return message.Msgsize()
+}
+
 func (s State) formatVersion() int {
 	return formatVersion(s.DPoPThumbprint != "", s.ResponseMode.signed(), len(s.RequiredACR) > 0, s.MaxAge != nil,
 		s.AuthTimeRequired, s.RequiredSubject != "", s.ResponseType != "", s.NonceDisabled, s.LoginRequested)
@@ -215,3 +292,11 @@ func (c *Client) randomValue() (string, error) {
 
 	return base64.RawURLEncoding.EncodeToString(value), nil
 }
+
+var (
+	_ msgp.Marshaler   = State{}
+	_ msgp.Unmarshaler = (*State)(nil)
+	_ msgp.Encodable   = State{}
+	_ msgp.Decodable   = (*State)(nil)
+	_ msgp.Sizer       = State{}
+)
