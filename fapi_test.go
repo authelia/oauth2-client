@@ -5,7 +5,9 @@
 package oauth2
 
 import (
+	"cmp"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -115,6 +117,165 @@ func TestNewClientFAPI(t *testing.T) {
 	}
 }
 
+func TestNewClientFAPI1(t *testing.T) {
+	keys := newTestKeys(t)
+
+	testCases := []struct {
+		name     string
+		have     func(config *Config)
+		expected []string
+	}{
+		{name: "ShouldAcceptTheProfile"},
+		{name: "ShouldAcceptBothProfiles", have: func(c *Config) { c.RequireFAPI2, c.RequirePAR = true, true }},
+		{name: "ShouldCheckTheOtherProfileToo", have: func(c *Config) { c.RequireFAPI2 = true }, expected: []string{"FAPI 2.0", "Config.RequirePAR"}},
+		// FAPI 1.0 Part 2: Advanced Section 5.2.2.
+		{name: "ShouldAcceptMutualTLS", have: func(c *Config) { c.Auth, c.MutualTLS = TLSClientAuth(), false }},
+		{name: "ShouldRefuseASecret", have: func(c *Config) { c.Auth = ClientSecretBasic(testSecret) }, expected: []string{"Config.Auth"}},
+		{name: "ShouldRefuseAPublicClient", have: func(c *Config) { c.Auth = NoClientSecret() }, expected: []string{"Config.Auth"}},
+		// FAPI 1.0 Part 2: Advanced Section 5.2.3.
+		{name: "ShouldRefuseDPoPInsteadOfMutualTLS", have: func(c *Config) {
+			c.MutualTLS, c.DPoP = false, StaticDPoPKey(newTestDPoPKey(t, keys.ecdsa, algES256))
+		}, expected: []string{"Config.MutualTLS"}},
+		{name: "ShouldRefuseUnsignedRequests", have: func(c *Config) { c.RequestObjects = nil }, expected: []string{"Config.RequestObjects"}},
+		// FAPI 1.0 Part 1: Baseline Section 5.2.3.
+		{name: "ShouldRefuseNoDiscovery", have: func(c *Config) { c.Discovery = DiscoveryDisabled }, expected: []string{"Config.Metadata"}},
+		{name: "ShouldRefuseASharedRedirectURI", have: func(c *Config) { c.SharedRedirectURI = true }, expected: []string{"Config.SharedRedirectURI"}},
+		{name: "ShouldRefuseNoNonce", have: func(c *Config) { c.DisableNonce = true }, expected: []string{"Config.DisableNonce"}},
+		{name: "ShouldRefuseAnInsecureRedirectURI", have: func(c *Config) { c.AllowInsecureRedirectURI = true }, expected: []string{"Config.AllowInsecureRedirectURI"}},
+		// FAPI 1.0 Part 2: Advanced Section 8.6.
+		{name: "ShouldAcceptPS256", have: func(c *Config) { c.IDTokenSigningAlg = SigningAlgPS256 }},
+		{name: "ShouldRefuseEdDSA", have: func(c *Config) { c.IDTokenSigningAlg = SigningAlgEdDSA }, expected: []string{"signing algorithm"}},
+		{name: "ShouldRefuseRS256", have: func(c *Config) { c.PermittedSigningAlgs = []SigningAlg{algRS256} }, expected: []string{"signing algorithm"}},
+		{
+			name:     "ShouldNameEverythingWhichIsWrong",
+			have:     func(c *Config) { c.Auth, c.MutualTLS, c.RequestObjects = NoClientSecret(), false, nil },
+			expected: []string{"FAPI 1.0", "Config.Auth", "Config.MutualTLS", "Config.RequestObjects"},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := Config{Issuer: "https://idp.example.com", ClientID: "client", HTTPClient: &http.Client{}}
+			withFAPI1(t, keys)(&config)
+
+			if tc.have != nil {
+				tc.have(&config)
+			}
+
+			client, err := NewClient(config)
+
+			if tc.expected == nil {
+				require.NoError(t, err)
+				assert.True(t, client.config.RequireStateHash)
+				assert.Equal(t, []SigningAlg{SigningAlgPS256, SigningAlgES256}, client.config.PermittedSigningAlgs)
+
+				return
+			}
+
+			assert.Nil(t, client)
+			require.ErrorIs(t, err, ErrConfigInvalid)
+
+			for _, expected := range tc.expected {
+				assert.ErrorContains(t, err, expected)
+			}
+		})
+	}
+}
+
+func TestClientOptions(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     []ClientOption
+		expected string
+	}{
+		{name: "ShouldRequireNothing"},
+		{name: "ShouldRequireFAPI1", have: []ClientOption{WithRequireFAPI1()}, expected: "FAPI 1.0 Part 2: Advanced"},
+		{name: "ShouldRequireFAPI2", have: []ClientOption{WithRequireFAPI2()}, expected: "the FAPI 2.0 Security Profile"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := Config{Issuer: "https://idp.example.com", ClientID: "client", Auth: NoClientSecret()}
+
+			_, err := NewClient(config, tc.have...)
+			assert.False(t, config.RequireFAPI1)
+			assert.False(t, config.RequireFAPI2)
+
+			if tc.expected == "" {
+				require.NoError(t, err)
+
+				return
+			}
+
+			require.ErrorIs(t, err, ErrConfigInvalid)
+			assert.ErrorContains(t, err, tc.expected)
+		})
+	}
+}
+
+func TestFAPI1Requests(t *testing.T) {
+	keys := newTestKeys(t)
+
+	hybrid, signed := WithHybridFlow(HybridCodeIDToken), WithResponseMode(ResponseModeJWT)
+
+	testCases := []struct {
+		name        string
+		configure   func(*Config)
+		redirectURI string
+		have        []AuthorizeOption
+		err         error
+	}{
+		{name: "ShouldAcceptTheHybridFlow", have: []AuthorizeOption{hybrid}},
+		{name: "ShouldAcceptTheHybridFlowInAFragment", have: []AuthorizeOption{hybrid, WithResponseMode(ResponseModeFragment)}},
+		{name: "ShouldAcceptASignedCodeResponse", have: []AuthorizeOption{signed}},
+		{name: "ShouldAcceptASignedCodeResponseWithoutOpenID", have: []AuthorizeOption{signed, WithScopes("accounts")}},
+		{name: "ShouldRefuseAnUnsignedCodeResponse", err: ErrOptionInvalid},
+		{name: "ShouldRefuseAnotherSignedResponseMode", have: []AuthorizeOption{WithResponseMode(ResponseModeQueryJWT)}, err: ErrOptionInvalid},
+		{name: "ShouldRefuseTheImplicitFlow", have: []AuthorizeOption{WithImplicitFlow(ImplicitIDToken)}, err: ErrOptionInvalid},
+		{name: "ShouldRefuseAnAccessTokenInTheResponse", have: []AuthorizeOption{WithHybridFlow(HybridCodeIDTokenToken)}, err: ErrOptionInvalid},
+		{name: "ShouldRefuseAPrivateUseScheme", redirectURI: "com.example.app:/cb", have: []AuthorizeOption{signed}, err: ErrOptionInvalid},
+		{name: "ShouldRefuseALoopbackRedirect", redirectURI: "http://127.0.0.1/cb", have: []AuthorizeOption{signed}, err: ErrOptionInvalid},
+		{
+			name:        "ShouldAcceptALoopbackRedirectInTests",
+			configure:   func(c *Config) { c.AllowInsecureLoopback = true },
+			redirectURI: "http://127.0.0.1/cb",
+			have:        []AuthorizeOption{signed},
+		},
+		{
+			name:      "ShouldRefuseADPoPKeyOfAnotherAlgorithm",
+			configure: func(c *Config) { c.DPoP = StaticDPoPKey(newTestDPoPKey(t, keys.rsa, algRS256)) },
+			have:      []AuthorizeOption{signed},
+			err:       ErrConfigInvalid,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			test := newFAPI1Test(t, keys, tc.configure)
+
+			request, err := test.client.Authorize(t.Context(), cmp.Or(tc.redirectURI, testRedirectURI), tc.have...)
+			require.ErrorIs(t, err, tc.err)
+
+			if tc.err != nil {
+				return
+			}
+
+			// FAPI 1.0 Part 2: Advanced Section 5.2.3.
+			query := queryOf(t, request.URL)
+			assert.NotEmpty(t, query.Get(paramRequest))
+			assert.Equal(t, "client", query.Get(paramClientID))
+			assert.Equal(t, cmp.Or(request.State.ResponseType, responseTypeCode), query.Get(paramResponseType))
+			assert.Equal(t, strings.Join(request.State.Scopes, " "), query.Get(paramScope))
+		})
+	}
+
+	t.Run("ShouldRefuseThePasswordGrant", func(t *testing.T) {
+		_, err := newFAPI1Test(t, keys, nil).client.Password(t.Context(), "john", testSecret)
+		require.ErrorIs(t, err, ErrOptionInvalid)
+		assert.ErrorContains(t, err, "RequireFAPI1")
+	})
+}
+
 func TestFAPIRequests(t *testing.T) {
 	keys := newTestKeys(t)
 
@@ -196,6 +357,21 @@ func TestFAPIRequests(t *testing.T) {
 	})
 }
 
+func newFAPI1Test(t *testing.T, keys testKeys, configure func(*Config)) authorizeTest {
+	t.Helper()
+
+	return newAuthorizeTest(t, func(_ *testProvider, m map[string]any) {
+		m[metadataIDTokenSigningAlgValuesSupported] = []string{algRS256, algES256}
+		m[metadataAuthorizationSigningAlgValuesSupported] = []string{algRS256, algES256}
+	}, func(c *Config) {
+		withFAPI1(t, keys)(c)
+
+		if configure != nil {
+			configure(c)
+		}
+	})
+}
+
 type testFAPIAuth struct {
 	noClientSecret
 }
@@ -219,5 +395,20 @@ func withFAPI(t *testing.T, keys testKeys) func(*Config) {
 	return func(c *Config) {
 		c.RequireFAPI2, c.RequirePAR, c.AllowMissingIssuerParameter = true, true, false
 		c.Auth, c.DPoP = auth, StaticDPoPKey(key)
+	}
+}
+
+func withFAPI1(t *testing.T, keys testKeys) func(*Config) {
+	t.Helper()
+
+	auth, err := PrivateKeyJWT(keys.ecdsa, algES256, "key")
+	require.NoError(t, err)
+
+	requests, err := NewRequestObjects(keys.ecdsa, algES256, "key")
+	require.NoError(t, err)
+
+	return func(c *Config) {
+		c.RequireFAPI1, c.MutualTLS = true, true
+		c.Auth, c.RequestObjects = auth, requests
 	}
 }

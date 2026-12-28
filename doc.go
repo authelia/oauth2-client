@@ -569,10 +569,35 @@
 // [ServerError]. CheckRedirect leaves a redirect to the rules above. The Timeout is needed because the client has none,
 // and the default of 10 seconds only applies when Config.HTTPClient is nil.
 //
+// # FAPI 1.0
+//
+// A client which must follow FAPI 1.0 Part 2: Advanced, and what it has of Part 1: Baseline, needs these settings. With
+// [Config.RequireFAPI1], which [WithRequireFAPI1] sets, one which is missing is refused.
+//
+//   - Config.Auth is [PrivateKeyJWT], [TLSClientAuth] or [SelfSignedTLSClientAuth] (Part 2 Section 5.2.2).
+//     [Client.Password] is not used.
+//   - The tokens are bound to a certificate, with Config.MutualTLS. DPoP does not replace it (Part 2 Section 5.2.3).
+//   - Config.RequestObjects signs the requests (Part 2 Section 5.2.3).
+//   - The flow is [WithHybridFlow] with [HybridCodeIDToken], or the authorization code flow with [ResponseModeJWT] (Part 2
+//     Section 5.2.2). With the first Config.RequireStateHash is set, so that the ID Token of the response must have an
+//     's_hash' (Part 2 Section 5.2.3.1).
+//   - Every signature is of 'PS256' or 'ES256' (Part 2 Section 8.6), which are the default of Config.PermittedSigningAlgs.
+//   - The redirect URI uses 'https' (Part 1 Section 5.2.2), and is not that of another server, so Config.SharedRedirectURI
+//     is not set (Part 1 Section 5.2.3). Config.AllowInsecureLoopback also permits a loopback host with 'http', for tests.
+//   - The metadata is that of the discovery document, and Config.DisableNonce is not set (Part 1 Section 5.2.3).
+//
+// Config.RequireFAPI1 cannot check these:
+//
+//   - That the response arrived at the redirect URI of the State (Part 1 Section 5.2.3), which the caller must.
+//   - Without the 'openid' scope, that the granted scopes are no more than those requested (Part 1 Section 5.2.3). The
+//     caller compares Result.GrantedScopes with Result.Scopes.
+//   - That the end user was authenticated well enough (Part 2 Section 5.2.3), which [WithRequiredACR] asks for.
+//   - The TLS versions and cipher suites of Config.HTTPClient (Part 2 Section 8.5), Config.Keys and a [NewHTTPClient].
+//
 // # FAPI 2.0
 //
-// A client which must follow the FAPI 2.0 Security Profile needs these settings. With [Config.RequireFAPI2] one which is
-// missing is refused, and without it nothing reports that.
+// A client which must follow the FAPI 2.0 Security Profile needs these settings. With [Config.RequireFAPI2],
+// which [WithRequireFAPI2] sets, one which is missing is refused, and without it nothing reports that.
 //
 //   - Config.Auth is [PrivateKeyJWT], without [WithTokenEndpointAudience], [TLSClientAuth] or [SelfSignedTLSClientAuth]
 //     (Section 5.3.3.1). [Client.Password] is not used.

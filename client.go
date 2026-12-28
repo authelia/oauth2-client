@@ -389,7 +389,7 @@ type Config struct {
 	AllowUnboundTokens bool
 
 	// PermittedSigningAlgs are the algorithms which may be selected from the metadata, for ID Tokens and authorization
-	// responses. The default is every supported algorithm, or those of the profile with RequireFAPI2.
+	// responses. The default is every supported algorithm, or those of the profile with RequireFAPI1 or RequireFAPI2.
 	PermittedSigningAlgs []SigningAlg
 
 	// Keys provides the keys of the authorization server: those which verify its signatures and, when request objects are
@@ -425,6 +425,13 @@ type Config struct {
 	// which sends a token some time after it was issued, such as one whose refresh response repeats the first ID Token, or
 	// to validate a stored token with [Client.ValidateIDToken]. A negative limit is none, and then only 'exp' ends a token.
 	TokenAgeLimit time.Duration
+
+	// RequireFAPI1 refuses what does not meet FAPI 1.0 Part 2: Advanced. [NewClient] then returns [ErrConfigInvalid] with
+	// every setting which is wrong, and [Client.Authorize] and [Client.Password] return [ErrOptionInvalid] for what the
+	// profile does not allow. It sets RequireStateHash, and PermittedSigningAlgs are those of the profile by default. The
+	// section "FAPI 1.0" of the package documentation has the settings, and what this cannot check. With RequireFAPI2 too,
+	// both profiles must be met.
+	RequireFAPI1 bool
 
 	// RequireFAPI2 refuses what does not meet the FAPI 2.0 Security Profile. [NewClient] then returns [ErrConfigInvalid] with
 	// every setting which is wrong, and [Client.Authorize] and [Client.Password] return [ErrOptionInvalid] for what the
@@ -468,9 +475,16 @@ type Client struct {
 	userInfoNonces *dpopNonces
 }
 
-// NewClient returns a [Client] after validating config. It makes no request, so that an unavailable authorization server
+// ClientOption changes the [Config] of [NewClient], such as [WithRequireFAPI2].
+type ClientOption func(*Config)
+
+// NewClient returns a [Client] after applying the options to config and validating it. It makes no request, so that an unavailable authorization server
 // does not stop an application from starting.
-func NewClient(config Config) (*Client, error) {
+func NewClient(config Config, opts ...ClientOption) (*Client, error) {
+	for _, opt := range opts {
+		opt(&config)
+	}
+
 	config = withDefaults(config)
 
 	if err := validateConfig(config); err != nil {
@@ -522,10 +536,16 @@ func withDefaults(config Config) Config {
 		// ASVS v5.0.0-9.1.2: only these algorithms are accepted, and 'none' is not one.
 		config.PermittedSigningAlgs = supportedSigningAlgs
 
-		if config.RequireFAPI2 {
+		switch {
+		// Those of FAPI 1.0 are also of FAPI 2.0.
+		case config.RequireFAPI1:
+			config.PermittedSigningAlgs = fapi1SigningAlgs
+		case config.RequireFAPI2:
 			config.PermittedSigningAlgs = fapiSigningAlgs
 		}
 	}
+
+	config.RequireStateHash = config.RequireStateHash || config.RequireFAPI1
 
 	config.PermittedSigningAlgs = slices.Clone(config.PermittedSigningAlgs)
 	config.TrustedAudiences = slices.Clone(config.TrustedAudiences)

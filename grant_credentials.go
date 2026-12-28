@@ -42,8 +42,8 @@ func (c *Client) ClientCredentials(ctx context.Context, opts ...GrantOption) (*R
 // grant instead.
 func (c *Client) Password(ctx context.Context, username, password string, opts ...GrantOption) (*Result, error) {
 	// ASVS v5.0.0-10.4.4: this grant is not allowed. Nothing in the library uses it, only a caller.
-	if c.config.RequireFAPI2 {
-		return nil, fmt.Errorf("%w: Config.RequireFAPI2 does not allow the password grant (Section 5.3.2.1)", ErrOptionInvalid)
+	if err := c.checkFAPIPassword(); err != nil {
+		return nil, err
 	}
 
 	// RFC 6749 Section 3.2 treats an empty parameter as an absent one.
