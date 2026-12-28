@@ -10,12 +10,33 @@
   ],
   "ignorePresets": [
     ":combinePatchMinorReleases",
+    ":ignoreModulesAndTests",
     ":prHourlyLimit2",
     ":semanticPrefixFixDepsChoreOthers"
   ],
+  "ignorePaths": [
+    "**/testdata/**",
+    "test/fixtures/**"
+  ],
   "enabledManagers": [
     "gomod",
-    "github-actions"
+    "github-actions",
+    "dockerfile",
+    "docker-compose",
+    "custom.regex"
+  ],
+  "customManagers": [
+    {
+      "description": "The images of the interoperability tests, which are pinned in Go and shell files.",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^test/interop/.+\\.(go|sh)$/"
+      ],
+      "matchStrings": [
+        "(?<depName>[a-z0-9][a-z0-9./_-]*):(?<currentValue>[A-Za-z0-9._-]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    }
   ],
   "postUpdateOptions": [
     "gomodTidy"
@@ -47,7 +68,24 @@
       "platformAutomerge": true
     },
     {
-      "description": "The integration module uses this module from its parent directory.",
+      "description": "Another version can change the results which the READMEs of test/interop have.",
+      "matchFileNames": [
+        "test/interop/**"
+      ],
+      "matchDatasources": [
+        "docker"
+      ],
+      "automerge": false
+    },
+    {
+      "description": "The tags of the conformance suite are release-v and the version.",
+      "matchPackageNames": [
+        "registry.gitlab.com/openid/conformance-suite{/,}**"
+      ],
+      "versioning": "regex:^release-v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
+    },
+    {
+      "description": "The other modules use this module from its own directory.",
       "matchPackageNames": [
         "authelia.com/client/oauth2"
       ],

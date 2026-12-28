@@ -1,0 +1,52 @@
+# SPDX-FileCopyrightText: 2026 Authelia
+#
+# SPDX-License-Identifier: Apache-2.0
+
+---
+name: 'Interoperability'
+on:
+  pull_request:
+    branches:
+      - 'master'
+  merge_group:
+    branches:
+      - 'master'
+permissions:
+  contents: 'read'
+jobs:
+  interop:
+    name: '${{ matrix.name }}'
+    runs-on: 'ubuntu-latest'
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - name: 'OAuth 2.0 Framework'
+            directory: 'oauth2-provider'
+      fail-fast: false
+    # The pull request has run these. The merge queue skips the steps and not the job, as a matrix which is skipped
+    # doesn't report its checks by their names, and the queue would wait for those which are required.
+    steps:
+      - name: 'Harden Runner'
+        if: github.event_name != 'merge_group'
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: 'audit'
+      - name: 'Checkout'
+        if: github.event_name != 'merge_group'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 'Setup (go)'
+        if: github.event_name != 'merge_group'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27'
+          cache-dependency-path: 'test/interop/go.sum'
+      - name: 'Test'
+        if: github.event_name != 'merge_group'
+        env:
+          DIRECTORY: ${{ matrix.directory }}
+        run: |
+          "test/interop/${DIRECTORY}/run.sh"
+...

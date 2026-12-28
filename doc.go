@@ -702,6 +702,20 @@
 //
 // AllowInsecureRedirectURI is for an application which cannot be reached with 'https', and not for a server.
 //
+// # Finding where a requirement is met
+//
+// To assist an audit, the code has a comment at the lines which meet a requirement of the OWASP Application Security
+// Verification Standard (ASVS) 5.0.0, or of the OAuth 2.0, OAuth 2.1, and OpenID Connect specifications. Each has the full
+// identifier of the requirement, or the full name of the specification and the exact section, so in a clone of the
+// repository one search finds every such comment:
+//
+//	grep -rnwF --include='*.go' 'ASVS v5.0.0-10.2.1' .
+//	grep -rnwF --include='*.go' 'OpenID Connect Core 1.0 Section 3.1.3.7' .
+//	grep -rnwF --include='*.go' 'OAuth 2.1 Section 4.1.3' .
+//
+// The next two sections have the findings of these reviews, and what is left for the application to do. The reviews were by
+// the project, and are not a certification.
+//
 // # OWASP ASVS
 //
 // The OWASP Application Security Verification Standard is for applications, so it is usually the application which is

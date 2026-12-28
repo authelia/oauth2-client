@@ -22,7 +22,7 @@ coverage:
         threshold: '1%'
     patch:
       default:
-        target: '90%'
+        target: '95%'
         threshold: '10%'
 
 # The profile names a file by its import path.
