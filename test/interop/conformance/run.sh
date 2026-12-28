@@ -17,12 +17,12 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
 start() {
-  local attempt
+  local deadline=$((SECONDS + 180))
 
   docker compose up -d
 
-  for ((attempt = 0; attempt < 90; attempt++)); do
-    if curl -fks -o /dev/null https://127.0.0.1:8443/api/plan/available; then
+  while ((SECONDS < deadline)); do
+    if curl -fks --max-time 5 -o /dev/null https://127.0.0.1:8443/api/plan/available; then
       return
     fi
 
