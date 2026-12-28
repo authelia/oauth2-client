@@ -173,6 +173,7 @@ const (
 	limitDeviceAuthorization int64 = 64 << 10
 	limitRevocation          int64 = 64 << 10
 	limitIntrospection       int64 = 512 << 10
+	limitRegistration        int64 = 512 << 10
 )
 
 const (
@@ -249,7 +250,52 @@ const (
 	paramSessionID = "sid"
 
 	paramSessionState = "session_state"
+
+	paramClientIDIssuedAt        = "client_id_issued_at"
+	paramClientSecretExpiresAt   = "client_secret_expires_at"
+	paramRegistrationAccessToken = "registration_access_token"
+	paramRegistrationClientURI   = "registration_client_uri"
 )
+
+const (
+	clientMetadataAuthMethod                 = "token_endpoint_auth_method"
+	clientMetadataAuthSigningAlg             = "token_endpoint_auth_signing_alg"
+	clientMetadataAuthorizationDetailsTypes  = "authorization_details_types"
+	clientMetadataAuthorizationEncryptionAlg = "authorization_encrypted_response_alg"
+	clientMetadataAuthorizationSigningAlg    = "authorization_signed_response_alg"
+	clientMetadataContacts                   = "contacts"
+	clientMetadataDPoPBoundTokens            = "dpop_bound_access_tokens" //nolint:gosec // A member name, not a credential.
+	clientMetadataGrantTypes                 = "grant_types"
+	clientMetadataIDTokenEncryptionAlg       = "id_token_encrypted_response_alg" //nolint:gosec // A member name, not a credential.
+	clientMetadataIDTokenSigningAlg          = "id_token_signed_response_alg"
+	clientMetadataInitiateLoginURI           = "initiate_login_uri"
+	clientMetadataIntrospectionEncryptionAlg = "introspection_encrypted_response_alg"
+	clientMetadataIntrospectionSigningAlg    = "introspection_signed_response_alg"
+	clientMetadataJWKS                       = "jwks"
+	clientMetadataPostLogoutRedirectURIs     = "post_logout_redirect_uris"
+	clientMetadataRedirectURIs               = "redirect_uris"
+	clientMetadataRequestObjectEncryptionAlg = "request_object_encryption_alg"
+	clientMetadataRequestObjectSigningAlg    = "request_object_signing_alg"
+	clientMetadataRequestURIs                = "request_uris"
+	clientMetadataResponseTypes              = "response_types"
+	clientMetadataSectorIdentifierURI        = "sector_identifier_uri"
+	clientMetadataTLSBoundTokens             = "tls_client_certificate_bound_access_tokens" //nolint:gosec // A member name, not a credential.
+	clientMetadataUserInfoEncryptionAlg      = "userinfo_encrypted_response_alg"
+	clientMetadataUserInfoSigningAlg         = "userinfo_signed_response_alg"
+)
+
+var clientMetadataUnordered = []string{
+	clientMetadataAuthorizationDetailsTypes, clientMetadataContacts, clientMetadataGrantTypes, clientMetadataPostLogoutRedirectURIs,
+	clientMetadataRedirectURIs, clientMetadataRequestURIs, clientMetadataResponseTypes,
+}
+
+var clientMetadataProtections = []string{
+	clientMetadataDPoPBoundTokens, metadataRequirePushedAuthorizationRequests, metadataRequireSignedRequestObject, clientMetadataTLSBoundTokens,
+}
+
+var registrationMembers = []string{
+	paramClientID, paramClientSecret, paramClientIDIssuedAt, paramClientSecretExpiresAt, paramRegistrationAccessToken, paramRegistrationClientURI,
+}
 
 const (
 	claimDPoPAccessTokenHash = "ath"
@@ -305,6 +351,10 @@ const (
 )
 
 const (
+	algNone = "none"
+)
+
+const (
 	tokenTypeBearer = "Bearer"
 	tokenTypeDPoP   = "DPoP"
 
@@ -357,6 +407,7 @@ const (
 	metadataIntrospectionEndpoint                      = "introspection_endpoint"
 	metadataJWKSURI                                    = "jwks_uri"
 	metadataMTLSEndpointAliases                        = "mtls_endpoint_aliases"
+	metadataRegistrationEndpoint                       = "registration_endpoint"
 	metadataPAREndpoint                                = "pushed_authorization_request_endpoint"
 	metadataRevocationEndpoint                         = "revocation_endpoint"
 	metadataTokenEndpoint                              = "token_endpoint"

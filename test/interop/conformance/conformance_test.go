@@ -77,6 +77,12 @@ func TestConformance(t *testing.T) {
 		{name: "FAPI2MessageSigning", have: planFAPI2Signing, variant: fapi2SigningVariant()},
 	}
 
+	for _, tc := range slices.Clone(testCases) {
+		if tc.variant == nil {
+			testCases = append(testCases, conformanceCase{name: "Dynamic" + tc.name, have: tc.have, variant: map[string]string{variantRegistration: registrationDynamic}})
+		}
+	}
+
 	names := strings.Split(selected, ",")
 	suite := newConformanceSuite(t)
 	found := false
@@ -168,6 +174,10 @@ func (m conformanceModule) fapi1() bool {
 
 func (m conformanceModule) fapi2() bool {
 	return strings.HasPrefix(m.TestModule, "fapi2-")
+}
+
+func (m conformanceModule) dynamic() bool {
+	return m.Variant[variantRegistration] == registrationDynamic
 }
 
 func (m conformanceModule) encrypted() bool {
@@ -294,7 +304,7 @@ func (m conformanceModule) openIDOutcome() (conformanceOutcome, bool) {
 		"invalid-chash":                {events: refused, err: rp.ErrClaimInvalid},
 		"missing-chash":                {events: refused, err: rp.ErrClaimInvalid},
 		"invalid-sig-rs256":            {events: refused, err: rp.ErrSignatureInvalid},
-		"idtoken-sig-none":             {events: refused, err: rp.ErrSignatureInvalid, result: "SKIPPED"},
+		moduleUnsigned:                 {events: refused, err: rp.ErrSignatureInvalid, result: "SKIPPED"},
 		"userinfo-invalid-sub":         {events: refused, err: rp.ErrUserInfoSubjectMismatch},
 		"refresh-token-invalid-issuer": {events: refused, err: rp.ErrAuthenticationChanged},
 		"refresh-token-invalid-sub":    {events: refused, err: rp.ErrAuthenticationChanged},
@@ -471,11 +481,11 @@ func (s *conformanceSuite) call(ctx context.Context, method, path string, have, 
 
 func (s *conformanceSuite) variant(tc conformanceCase) map[string]string {
 	variant := map[string]string{
-		variantAuth:           methodClientSecretBasic,
-		"client_registration": "static_client",
-		"request_type":        "plain_http_request",
-		paramResponseMode:     "default",
-		paramResponseType:     paramCode,
+		variantAuth:         methodClientSecretBasic,
+		variantRegistration: registrationStatic,
+		"request_type":      "plain_http_request",
+		paramResponseMode:   "default",
+		paramResponseType:   paramCode,
 	}
 
 	for name := range variant {
@@ -497,7 +507,7 @@ func (s *conformanceSuite) createPlan(t *testing.T, tc conformanceCase, host str
 		paramClientSecret:          s.secret,
 		paramRedirectURI:           host + pathCallback,
 		paramPostLogoutRedirectURI: host + pathLoggedOut,
-		"initiate_login_uri":       host + pathInitiate,
+		paramInitiateLoginURI:      host + pathInitiate,
 	}
 
 	if strings.Contains(tc.have, "front-channel") {
@@ -520,8 +530,11 @@ func (s *conformanceSuite) createPlan(t *testing.T, tc conformanceCase, host str
 		"waitTimeoutSeconds": 5,
 	}
 
-	if tc.variant != nil {
+	switch {
+	case tc.variant[variantProfile] != "":
 		s.configureFAPI(config, host)
+	case tc.variant[variantRegistration] == registrationDynamic:
+		delete(config, "client")
 	}
 
 	require.NoError(t, s.call(t.Context(), http.MethodPost, "/api/plan?"+query.Encode(), config, &plan))
@@ -579,7 +592,10 @@ func (s *conformanceSuite) run(t *testing.T, tc conformanceCase, module conforma
 		a.api = s.accounts(t, instance.ID)
 	}
 
-	s.browse(t, s.startURL(t, a, module, instance.ID))
+	if s.start(t, a) {
+		s.browse(t, s.startURL(t, a, module, instance.ID))
+	}
+
 	s.wait(t, instance.ID, "FINISHED")
 
 	assert.Eventually(t, func() bool { return len(a.seen()) >= len(expected.events) }, 15*time.Second, 50*time.Millisecond)
@@ -634,8 +650,10 @@ func (s *conformanceSuite) startURL(t *testing.T, a *conformanceApplication, mod
 		} `json:"browser"`
 	}
 
-	require.NoError(t, s.call(t.Context(), http.MethodGet, "/api/runner/"+id, nil, &run))
-	require.Len(t, run.Browser.URLs, 1)
+	// The URL is there soon after the client has registered.
+	require.Eventually(t, func() bool {
+		return s.call(t.Context(), http.MethodGet, "/api/runner/"+id, nil, &run) == nil && len(run.Browser.URLs) == 1
+	}, 15*time.Second, 50*time.Millisecond)
 
 	visit := "/api/runner/browser/" + id + "/visit?" + url.Values{"url": run.Browser.URLs}.Encode()
 	require.NoError(t, s.call(t.Context(), http.MethodPost, visit, nil, nil))
@@ -698,6 +716,7 @@ func (s *conformanceSuite) browse(t *testing.T, target string) {
 }
 
 type conformanceApplication struct {
+	listener net.Listener
 	host     string
 	issuer   string
 	module   conformanceModule
@@ -722,8 +741,18 @@ func (s *conformanceSuite) newApplication(t *testing.T, module conformanceModule
 	_, port, err := net.SplitHostPort(listener.Addr().String())
 	require.NoError(t, err)
 
-	a := &conformanceApplication{host: "https://" + net.JoinHostPort(conformanceHost, port), module: module, states: map[string]rp.State{}}
+	t.Cleanup(func() { _ = listener.Close() })
+
+	a := &conformanceApplication{listener: listener, host: "https://" + net.JoinHostPort(conformanceHost, port), module: module, states: map[string]rp.State{}}
 	a.issuer = conformanceURL + "/test/a/" + s.alias(a.host) + "/"
+
+	return a
+}
+
+func (s *conformanceSuite) start(t *testing.T, a *conformanceApplication) (started bool) {
+	t.Helper()
+
+	module := a.module
 
 	config := rp.Config{
 		Issuer: a.issuer, ClientID: clientID, Auth: rp.ClientSecretBasic(s.secret), HTTPClient: newConformanceClient(),
@@ -735,11 +764,21 @@ func (s *conformanceSuite) newApplication(t *testing.T, module conformanceModule
 
 	var opts []rp.ClientOption
 
-	if module.fapi1() || module.fapi2() {
+	switch {
+	case module.fapi1() || module.fapi2():
 		config, opts = s.fapiConfig(t, a.issuer, module)
+	// The suite ends the discovery module when its metadata is read, so nothing can be registered in it.
+	case module.dynamic() && module.short() != moduleDiscovery:
+		config.ClientID, config.Auth = "", nil
+
+		if config, started = a.register(t, config); !started {
+			return false
+		}
 	}
 
 	a.http, a.keys = config.HTTPClient, config.DPoP
+
+	var err error
 
 	a.client, err = rp.NewClient(config, opts...)
 	require.NoError(t, err)
@@ -747,12 +786,77 @@ func (s *conformanceSuite) newApplication(t *testing.T, module conformanceModule
 	server := httptest.NewUnstartedServer(a.handler())
 	require.NoError(t, server.Listener.Close())
 
-	server.Listener = listener
+	server.Listener = a.listener
 	server.TLS = &tls.Config{Certificates: []tls.Certificate{s.certificate}}
 	server.StartTLS()
 	t.Cleanup(server.Close)
 
-	return a
+	return true
+}
+
+func (a *conformanceApplication) register(t *testing.T, config rp.Config) (rp.Config, bool) {
+	t.Helper()
+
+	server := rp.RegistrationConfig{Issuer: a.issuer, HTTPClient: config.HTTPClient}
+	registration, err := rp.Register(t.Context(), server, a.metadata())
+
+	// The suite cannot check the session of a client whose ID has a space.
+	for err == nil && a.module.short() == moduleSessionManagement && strings.Contains(registration.ClientID, " ") {
+		t.Logf("registering again, as the client ID %q has a space", registration.ClientID)
+
+		registration, err = rp.Register(t.Context(), server, a.metadata())
+	}
+
+	if err != nil {
+		a.record(eventRefused, err)
+
+		return config, false
+	}
+
+	assert.NotEqual(t, clientID, registration.ClientID)
+
+	if a.module.short() == moduleUnsigned {
+		_, err = registration.Apply(config)
+		assert.ErrorIs(t, err, rp.ErrConfigInvalid)
+
+		registration.Metadata.IDTokenSignedResponseAlg, config.IDTokenSigningAlg = rp.SigningAlgRS256, rp.SigningAlgRS256
+	} else {
+		assert.Empty(t, registration.Replaced)
+	}
+
+	config, err = registration.Apply(config)
+	require.NoError(t, err)
+
+	return config, true
+}
+
+func (a *conformanceApplication) metadata() rp.ClientMetadata {
+	responseType := cmp.Or(a.module.Variant[paramResponseType], paramCode)
+	metadata := rp.ClientMetadata{
+		RedirectURIs: []string{a.host + pathCallback}, ResponseTypes: []string{responseType}, ApplicationType: "web",
+		ClientName: "authelia.com/client/oauth2", TokenEndpointAuthMethod: methodClientSecretBasic, IDTokenSignedResponseAlg: rp.SigningAlgRS256,
+		InitiateLoginURI: a.host + pathInitiate, PostLogoutRedirectURIs: []string{a.host + pathLoggedOut},
+	}
+
+	if strings.Contains(responseType, paramCode) {
+		metadata.GrantTypes = append(metadata.GrantTypes, "authorization_code")
+	}
+
+	if responseType != paramCode {
+		metadata.GrantTypes = append(metadata.GrantTypes, "implicit")
+	}
+
+	if strings.HasPrefix(a.module.short(), "refresh-token") {
+		metadata.GrantTypes = append(metadata.GrantTypes, "refresh_token")
+	}
+
+	if strings.Contains(a.module.short(), "frontchannel") {
+		metadata.FrontChannelLogoutURI, metadata.FrontChannelLogoutSessionRequired = a.host+pathFrontChannelLogout, true
+	} else {
+		metadata.BackChannelLogoutURI = a.host + pathBackChannelLogout
+	}
+
+	return metadata
 }
 
 func (s *conformanceSuite) fapiConfig(t *testing.T, issuer string, module conformanceModule) (rp.Config, []rp.ClientOption) {

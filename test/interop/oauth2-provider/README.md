@@ -19,6 +19,7 @@ The library is the client, and the provider the authorization server:
   Authorization Requests.
 - **Client authentication** with every method, and ID Tokens and other JWTs which are encrypted or signed with the
   client secret.
+- **Client registration** with an initial access token, and a login with the client for each authentication method.
 - **Tokens** bound to a key with DPoP or mutual TLS, their refresh, revocation and introspection, and the UserInfo.
 - **Other grants:** the device flow, client credentials, JWT bearer, and the password of the end user.
 - **Logouts** which the client starts, back-channel and front-channel logouts, and session management.

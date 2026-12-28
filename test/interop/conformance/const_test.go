@@ -14,6 +14,7 @@ const (
 	paramCode                  = "code"
 	paramPostLogoutRedirectURI = "post_logout_redirect_uri"
 	paramRedirectURI           = "redirect_uri"
+	paramInitiateLoginURI      = "initiate_login_uri"
 	paramResponseMode          = "response_mode"
 	paramResponseType          = "response_type"
 )
@@ -78,19 +79,22 @@ const (
 	variantConstrain       = "sender_constrain"
 	variantGrantManagement = "grant_management"
 	variantProfile         = "fapi_profile"
+	variantRegistration    = "client_registration"
 	variantRequest         = "fapi_request_method"
 	variantResponse        = "fapi_response_mode"
 
 	variantDPoP = "dpop"
 	variantMTLS = "mtls"
 
-	clientTypeOIDC = "oidc"
-	profilePlain   = "plain_fapi"
-	requestByValue = "by_value"
-	requestPushed  = "pushed"
-	requestSigned  = "signed_non_repudiation"
-	responseJARM   = "jarm"
-	responsePlain  = "plain_response"
+	clientTypeOIDC      = "oidc"
+	registrationDynamic = "dynamic_client"
+	registrationStatic  = "static_client"
+	profilePlain        = "plain_fapi"
+	requestByValue      = "by_value"
+	requestPushed       = "pushed"
+	requestSigned       = "signed_non_repudiation"
+	responseJARM        = "jarm"
+	responsePlain       = "plain_response"
 )
 
 const (
@@ -99,6 +103,7 @@ const (
 	moduleInitiation        = "3rd-party-init-login"
 	moduleKeyRotation       = "signing-key-rotation"
 	moduleSessionManagement = "session-management"
+	moduleUnsigned          = "idtoken-sig-none"
 )
 
 const (

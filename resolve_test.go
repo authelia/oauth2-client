@@ -1010,6 +1010,7 @@ func TestResolvedMetadataEndpoint(t *testing.T) {
 		DeviceAuthorizationEndpoint:        "device",
 		RevocationEndpoint:                 "revocation",
 		IntrospectionEndpoint:              "introspection",
+		RegistrationEndpoint:               "registration",
 		JWKSURI:                            "jwks",
 	}}
 
@@ -1025,6 +1026,7 @@ func TestResolvedMetadataEndpoint(t *testing.T) {
 		{name: "ShouldReturnTheDeviceAuthorizationEndpoint", endpoint: EndpointDeviceAuthorization, expected: "device"},
 		{name: "ShouldReturnTheRevocationEndpoint", endpoint: EndpointRevocation, expected: "revocation"},
 		{name: "ShouldReturnTheIntrospectionEndpoint", endpoint: EndpointIntrospection, expected: "introspection"},
+		{name: "ShouldReturnTheRegistrationEndpoint", endpoint: EndpointRegistration, expected: "registration"},
 		{name: "ShouldReturnNoURLForDiscovery", endpoint: EndpointDiscovery},
 		{name: "ShouldReturnNoURLForTheKeys", endpoint: EndpointJWKS},
 		{name: "ShouldReturnNoURLForAnUnknownValue", endpoint: Endpoint("unknown")},
