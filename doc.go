@@ -389,7 +389,7 @@
 // # Secrets and logging
 //
 // A [State], a [Token], a [Result] and a [DeviceAuthorization] hold secrets, and marshal them as JSON so that they can
-// be stored. An [AuthorizationResponse] also holds secrets, and cannot be stored. A [LogoutState] marshals its state,
+// be stored. A State also has a compact MessagePack form, [State.MarshalMsg]. An [AuthorizationResponse] also holds secrets, and cannot be stored. A [LogoutState] marshals its state,
 // and a [LogoutRequest] has a URL which may have an ID Token. An [IDToken], a Result, an [Introspection] and a
 // [LogoutToken] also marshal the claims of the end user, or of a logout. Store them as you would a password.
 //

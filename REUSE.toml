@@ -16,6 +16,7 @@ precedence = "closest"
 path = [
 	".github/assets/**",
 	".renovaterc",
+	"*_msgp_gen.go",
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Authelia"

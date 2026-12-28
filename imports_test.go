@@ -19,6 +19,8 @@ func TestImportBoundary(t *testing.T) {
 		module   = "authelia.com/client/oauth2"
 		provider = "authelia.com/provider/oauth2"
 		jose     = "authelia.com/provider/jose"
+		msgp     = "github.com/tinylib/msgp/msgp"
+		fwd      = "github.com/philhofer/fwd"
 	)
 
 	output, err := exec.CommandContext(t.Context(), "go", "list", "-deps", ".").Output()
@@ -43,6 +45,8 @@ func TestImportBoundary(t *testing.T) {
 			continue
 		}
 
-		assert.True(t, dependency == jose || strings.HasPrefix(dependency, jose+"/"), "only the standard library and jose may be imported: %s", dependency)
+		permitted := dependency == jose || strings.HasPrefix(dependency, jose+"/") || dependency == msgp || dependency == fwd
+
+		assert.True(t, permitted, "only the standard library, jose and msgp may be imported: %s", dependency)
 	}
 }
