@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 ---
-version: '2'
+version: "2"
 linters:
   enable:
     - asciicheck
@@ -59,6 +59,10 @@ linters:
       - linters:
           - gosec
         path: _test\.go$
+      # Repeating a string is clearer than a constant in the table of a test, and in an example.
+      - linters:
+          - goconst
+        path: (_test\.go$|^examples/)
       - path: (.+)\.go$
         text: Error return value of .((os\.)?std(out|err)\..*|.*Close|.*Flush). is not checked
       - path: (.+)\.go$
@@ -83,6 +87,7 @@ linters:
       - third_party$
       - builtin$
       - examples$
+      - node_modules
 issues:
   max-issues-per-linter: 0
   max-same-issues: 0
@@ -107,4 +112,5 @@ formatters:
       - third_party$
       - builtin$
       - examples$
+      - node_modules
 ...

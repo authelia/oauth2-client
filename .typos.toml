@@ -5,6 +5,8 @@
 [default]
 locale = "en-us"
 extend-ignore-re = [
+    # shell shebang pattern
+    "\\(ba\\|da\\|a\\|k\\|z\\)\\?sh",
     # base64url values in tests (SHA-256 digests and longer opaque tokens)
     "\"[A-Za-z0-9_-]{43,}\"",
 ]
@@ -22,5 +24,8 @@ EXAT = "EXAT"
 ignore-hidden = false
 extend-exclude = [
     ".git/",
+    ".claude/",
+    "graphify-out/",
+    "specs/",
     "go.sum",
 ]
