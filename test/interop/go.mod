@@ -12,8 +12,8 @@ replace authelia.com/client/oauth2 => ../../
 
 require (
 	authelia.com/client/oauth2 v0.0.0-00010101000000-000000000000
-	authelia.com/provider/jose v0.3.0
-	authelia.com/provider/oauth2 v0.4.9-0.20261227013009-cc75071574d8
+	authelia.com/provider/jose v0.4.0
+	authelia.com/provider/oauth2 v0.4.10
 	github.com/go-resilient/resilient v0.2.0
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/net v0.65.0

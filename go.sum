@@ -1,5 +1,5 @@
-authelia.com/provider/jose v0.3.0 h1:ulst4izHotLqTYJUkucWkKJu2ZUhAExiQVTRry/VhbM=
-authelia.com/provider/jose v0.3.0/go.mod h1:8FAM4l3muTn5pLQvxKQRjeONhf5woKzkp2YZlLxUngs=
+authelia.com/provider/jose v0.4.0 h1:HRnAYKdwtanHhafTtKJ1htNAScBDBSZXGV0NTLs0bM0=
+authelia.com/provider/jose v0.4.0/go.mod h1:qOZJuX1ZJtcqAi3WxcXswrIHefhUE7dQ7t5a4YNJNSw=
 github.com/philhofer/fwd v1.2.0 h1:e6DnBTl7vGY+Gz322/ASL4Gyp1FspeMvx1RNDoToZuM=
 github.com/philhofer/fwd v1.2.0/go.mod h1:RqIHx9QI14HlwKwm98g9Re5prTQ6LdeRQn+gXJFxsJM=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
