@@ -691,6 +691,15 @@
 //
 // A member of the wrong JSON type in the document only matters when the client needs it, see [Client.Resolve].
 //
+// A member which this package does not use is in Metadata.Extra. [Metadata.Decode] reads what [Client.Resolve] returns into a
+// type of the application, which must check such a member itself before it relies on it:
+//
+//	var document struct {
+//		ServiceDocumentation string `json:"service_documentation"`
+//	}
+//
+//	err := metadata.Decode(&document)
+//
 // # Registering a client
 //
 // [Register] registers a client with a server which supports RFC 7591 or OpenID Connect Dynamic Client Registration 1.0, and

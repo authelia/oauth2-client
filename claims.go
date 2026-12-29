@@ -7,8 +7,8 @@ package oauth2
 import (
 	"encoding/json/v2"
 	"fmt"
-	"maps"
 	"math"
+	"reflect"
 	"slices"
 	"time"
 )
@@ -63,25 +63,33 @@ type PlaceOfBirth struct {
 }
 
 func cloneValue(value any) any {
-	switch v := value.(type) {
-	case map[string]any:
-		cloned := maps.Clone(v)
+	if value == nil {
+		return nil
+	}
 
-		for name, item := range cloned {
-			cloned[name] = cloneValue(item)
+	return cloneReflected(reflect.ValueOf(value)).Interface()
+}
+
+func cloneReflected(value reflect.Value) reflect.Value {
+	switch kind := value.Kind(); {
+	case kind == reflect.Interface && !value.IsNil():
+		return cloneReflected(value.Elem())
+	case kind == reflect.Map && !value.IsNil():
+		cloned := reflect.MakeMapWithSize(value.Type(), value.Len())
+
+		for name, item := range value.Seq2() {
+			cloned.SetMapIndex(name, cloneReflected(item))
 		}
 
 		return cloned
-	case []any:
-		cloned := slices.Clone(v)
+	case kind == reflect.Slice && !value.IsNil():
+		cloned := reflect.MakeSlice(value.Type(), value.Len(), value.Len())
 
-		for i, item := range cloned {
-			cloned[i] = cloneValue(item)
+		for i := range value.Len() {
+			cloned.Index(i).Set(cloneReflected(value.Index(i)))
 		}
 
 		return cloned
-	case []string:
-		return slices.Clone(v)
 	default:
 		return value
 	}

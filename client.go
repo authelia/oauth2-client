@@ -671,6 +671,10 @@ func validateURLs(config Config) error {
 		return fmt.Errorf("%w: the metadata issuer is not the issuer", ErrConfigInvalid)
 	}
 
+	if err := checkExtra("Config.Metadata", config.Metadata.Extra, memberNames[Metadata]()); err != nil {
+		return err
+	}
+
 	// Resolution does not check the URLs of single operations, so a configured one is refused here.
 	err := cmp.Or(config.Metadata.checkURLs(config.AllowInsecureLoopback), config.Metadata.checkOperationURLs(config.AllowInsecureLoopback))
 
