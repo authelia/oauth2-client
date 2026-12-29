@@ -814,6 +814,96 @@ func TestRequestObjectMetadata(t *testing.T) {
 	})
 }
 
+func TestRequestObjectReference(t *testing.T) {
+	failure := errors.New("the store is full")
+
+	testCases := []struct {
+		name      string
+		scopes    []string
+		supported any
+		opts      []AuthorizeOption
+		config    func(*Config)
+		url       string
+		publish   error
+		expected  url.Values
+		err       error
+	}{
+		{name: "ShouldSendTheURL", scopes: []string{ScopeOpenID, "email"}, expected: url.Values{
+			paramClientID: {testClientID}, paramRequestURI: {testRequestURI}, paramResponseType: {responseTypeCode}, paramScope: {"openid email"},
+		}},
+		{name: "ShouldSendOnlyTheURLWithoutOpenID", scopes: []string{"email"}, expected: url.Values{paramClientID: {testClientID}, paramRequestURI: {testRequestURI}}},
+		{name: "ShouldSendTheURLWhenItIsSupported", scopes: []string{"email"}, supported: true, expected: url.Values{paramClientID: {testClientID}, paramRequestURI: {testRequestURI}}},
+		{name: "ShouldPushTheObject", supported: false, opts: []AuthorizeOption{WithPAR()}},
+		{name: "ShouldAcceptALoopbackURLWhenAllowed", scopes: []string{"email"}, url: "http://localhost/request", config: func(c *Config) { c.AllowInsecureLoopback = true },
+			expected: url.Values{paramClientID: {testClientID}, paramRequestURI: {"http://localhost/request"}}},
+		{name: "ShouldRefuseAServerWithoutSupport", supported: false, err: ErrMetadataUnsupported},
+		{name: "ShouldRefuseAnInsecureURL", url: "http://app.example.com/request", err: ErrURLInsecure},
+		{name: "ShouldRefuseNoURL", url: "-", err: ErrURLInsecure},
+		{name: "ShouldReturnTheErrorOfTheApplication", publish: failure, err: failure},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			type key struct{}
+
+			var (
+				objects []string
+				until   time.Time
+			)
+
+			publish := func(ctx context.Context, object string, expires time.Time) (string, error) {
+				assert.Equal(t, "value", ctx.Value(key{}))
+
+				objects, until = append(objects, object), expires
+
+				return strings.TrimPrefix(cmp.Or(tc.url, testRequestURI), "-"), tc.publish
+			}
+
+			test := newRequestObjectTest(t, func(_ *testProvider, document map[string]any) {
+				if tc.supported != nil {
+					document["request_uri_parameter_supported"] = tc.supported
+				}
+			}, func(c *Config) {
+				if tc.scopes != nil {
+					c.Scopes = tc.scopes
+				}
+
+				if tc.config != nil {
+					tc.config(c)
+				}
+			}, WithRequestReference(publish))
+
+			request, err := test.client.Authorize(context.WithValue(t.Context(), key{}, "value"), testRedirectURI, tc.opts...)
+			if tc.err != nil {
+				require.ErrorIs(t, err, tc.err)
+
+				return
+			}
+
+			require.NoError(t, err)
+
+			if len(tc.opts) > 0 {
+				assert.Empty(t, objects)
+				require.Len(t, test.par.requests, 1)
+				assert.NotEmpty(t, test.par.requests[0].form.Get(paramRequest))
+				assert.Empty(t, test.par.requests[0].form.Get(paramRequestURI))
+
+				return
+			}
+
+			location, err := url.Parse(request.URL)
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, location.Query())
+
+			require.Len(t, objects, 1)
+
+			_, claims := openRequestObject(t, objects[0])
+			assert.Equal(t, request.State.State, claims[paramState])
+			assert.Equal(t, numeric(until), claims[claimExpiry])
+		})
+	}
+}
+
 func TestNewRequestObjects(t *testing.T) {
 	keys := newTestKeys(t)
 

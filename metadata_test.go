@@ -41,6 +41,7 @@ func TestMetadataShouldRoundTrip(t *testing.T) {
 		PromptValuesSupported:                              []string{"login"},
 		AuthorizationDetailsTypesSupported:                 []string{testDetailType},
 		ClaimsParameterSupported:                           new(true),
+		RequestURIParameterSupported:                       new(false),
 		Extra:                                              map[string]any{"service_documentation": "https://idp.example.com/docs", "limits": map[string]any{"requests": float64(5)}},
 	}
 

@@ -64,11 +64,9 @@ func TestRegister(t *testing.T) {
 			SectorIdentifierURI:          "https://other.example.net/file_of_redirect_uris.json",
 			JWKSURI:                      "https://client.example.org/my_public_keys.jwks",
 			UserInfoEncryptedResponseAlg: KeyManagementAlgRSAOAEP256, UserInfoEncryptedResponseEnc: ContentEncryptionAlgA128CBCHS256,
-			Contacts: []string{"ve7jtb@example.org", "mary@example.org"},
-			Extra: map[string]any{
-				"client_name#ja-Jpan-JP": "クライアント名",
-				"request_uris":           []any{"https://client.example.org/rf.txt#qpXaRLh_n93TTR9F252ValdatUQvQiJi5BDub2BeznA"},
-			},
+			Contacts:    []string{"ve7jtb@example.org", "mary@example.org"},
+			RequestURIs: []string{"https://client.example.org/rf.txt#qpXaRLh_n93TTR9F252ValdatUQvQiJi5BDub2BeznA"},
+			Extra:       map[string]any{"client_name#ja-Jpan-JP": "クライアント名"},
 		},
 		Replaced: []string{"client_name"},
 	}, registration)

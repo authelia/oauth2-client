@@ -308,3 +308,5 @@ var errSave = errors.New("the store is unavailable")
 const testDetailType = "payment"
 
 const testRegistrationPath = "/register"
+
+const testRequestURI = "https://app.example.com/requests/a?b=c"

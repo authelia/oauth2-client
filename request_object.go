@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
+	"time"
 
 	"authelia.com/provider/jose"
 	"authelia.com/provider/jose/jwt"
@@ -30,7 +31,12 @@ type RequestObjects struct {
 	alg        SigningAlg
 	signer     jose.Signer
 	encryption Encryption
+	publish    PublishRequestObject
 }
+
+// PublishRequestObject makes a request object available to the authorization server until it expires, and returns the URL
+// of it, for [WithRequestReference].
+type PublishRequestObject func(ctx context.Context, object string, expires time.Time) (requestURI string, err error)
 
 // RequestObjectOption configures the [RequestObjects] of [NewRequestObjects].
 type RequestObjectOption func(*RequestObjects)
@@ -45,6 +51,30 @@ type RequestObjectOption func(*RequestObjects)
 func WithRequestEncryption(encryption Encryption) RequestObjectOption {
 	return func(r *RequestObjects) {
 		r.encryption = defaultEncryption(encryption)
+	}
+}
+
+// WithRequestReference sends the URL of each request object in the 'request_uri' parameter, and not the object, which keeps
+// the URL of the authorization request short and its parameters out of the browser. A request which is pushed, see
+// [WithPAR], has the object itself, as that is for the same purpose. Prefer a pushed request where the server supports it.
+//
+// Publish is called by [Client.Authorize] with each object. The application answers a GET request to the URL with the object
+// as the whole body and the Content-Type 'application/oauth-authz-req+jwt', until the time at which it expires. The server
+// may ask more than once. The URL:
+//
+//   - must use 'https', or 'http' with a loopback host when [Config.AllowInsecureLoopback] is set, and be reachable by the
+//     server.
+//   - must be new for each object and hard to guess, such as with the text of [crypto/rand.Text], as whoever knows it can read
+//     the request.
+//   - should not be longer than 512 characters.
+//
+// A server whose metadata has 'require_request_uri_registration' only accepts the URLs which are registered, see
+// ClientMetadata.RequestURIs. This works with it only when it accepts each URL which begins with a registered one.
+//
+// A server whose metadata says that it does not support this is [ErrMetadataUnsupported].
+func WithRequestReference(publish PublishRequestObject) RequestObjectOption {
+	return func(r *RequestObjects) {
+		r.publish = publish
 	}
 }
 
@@ -85,7 +115,7 @@ func NewRequestObjects(key any, alg SigningAlg, kid string, opts ...RequestObjec
 	return requests, nil
 }
 
-func (c *Client) checkRequestObjects(resolved *resolvedMetadata) error {
+func (c *Client) checkRequestObjects(resolved *resolvedMetadata, pushed bool) error {
 	metadata := resolved.metadata
 	requests := c.config.RequestObjects
 
@@ -97,6 +127,9 @@ func (c *Client) checkRequestObjects(resolved *resolvedMetadata) error {
 	// OpenID Connect Core 1.0 Section 10.1: a signing algorithm which the server does not support is refused.
 	case !advertises(metadata.RequestObjectSigningAlgValuesSupported, string(requests.alg)):
 		return fmt.Errorf("%w: the request object signing algorithm is not advertised", ErrMetadataUnsupported)
+	// OpenID Connect Core 1.0 Section 6.2: the server says whether it supports the parameter, which it does by default.
+	case requests.publish != nil && !pushed && metadata.RequestURIParameterSupported != nil && !*metadata.RequestURIParameterSupported:
+		return fmt.Errorf("%w: the %s parameter is not supported", ErrMetadataUnsupported, paramRequestURI)
 	}
 
 	err := checkEncryptionSupport("request object", requests.encryption,
@@ -109,10 +142,21 @@ func (c *Client) checkRequestObjects(resolved *resolvedMetadata) error {
 	return resolved.keysErr
 }
 
-func (c *Client) requestObjectParameters(state State, parameters, query url.Values, encrypter jose.Encrypter, pushed bool) (url.Values, error) {
-	object, err := c.newRequestObject(state, parameters, encrypter)
+func (c *Client) requestObjectParameters(ctx context.Context, state State, parameters, query url.Values, encrypter jose.Encrypter, pushed bool) (url.Values, error) {
+	name := paramRequest
+
+	value, err := c.newRequestObject(state, parameters, encrypter)
 	if err != nil {
 		return nil, err
+	}
+
+	// RFC 9126 Section 3: a pushed request has no 'request_uri'.
+	if c.config.RequestObjects.publish != nil && !pushed {
+		name = paramRequestURI
+
+		if value, err = c.publishRequestObject(ctx, value, requestObjectExpiry(state)); err != nil {
+			return nil, err
+		}
 	}
 
 	// A server would take these of the endpoint in place of, or beside, the object.
@@ -120,7 +164,7 @@ func (c *Client) requestObjectParameters(state State, parameters, query url.Valu
 	query.Del(paramRequest)
 	query.Del(paramRequestURI)
 
-	outer := url.Values{paramClientID: {state.ClientID}, paramRequest: {object}}
+	outer := url.Values{paramClientID: {state.ClientID}, name: {value}}
 
 	// OpenID Connect Core Section 6.1 requires these outside too, with the same values. RFC 9126 Section 3 permits nothing
 	// else beside a pushed object.
@@ -131,6 +175,31 @@ func (c *Client) requestObjectParameters(state State, parameters, query url.Valu
 	}
 
 	return outer, nil
+}
+
+func (c *Client) publishRequestObject(ctx context.Context, object string, expires time.Time) (string, error) {
+	requestURI, err := c.config.RequestObjects.publish(ctx, object, expires)
+	if err != nil {
+		return "", fmt.Errorf("failed to publish the request object: %w", err)
+	}
+
+	// RFC 9101 Section 5.2, OpenID Connect Core 1.0 Section 6.2: the URL of a request object must use the https scheme.
+	if err = checkURL(paramRequestURI, requestURI, c.config.AllowInsecureLoopback); err != nil {
+		return "", fmt.Errorf("the request object was published at a url which cannot be used: %w", err)
+	}
+
+	return requestURI, nil
+}
+
+func requestObjectExpiry(state State) time.Time {
+	// The server may read the object again after the end user has signed in, so it lives as long as the state, up to the
+	// limit.
+	expires := state.CreatedAt.Add(requestObjectMaximumLifetime)
+	if state.ExpiresAt.Before(expires) {
+		return state.ExpiresAt
+	}
+
+	return expires
 }
 
 func (c *Client) newRequestObject(state State, parameters url.Values, encrypter jose.Encrypter) (string, error) {
@@ -156,20 +225,13 @@ func (c *Client) newRequestObject(state State, parameters url.Values, encrypter 
 		}
 	}
 
-	// The server may read the object again after the end user has signed in, so it lives as long as the state, up to the
-	// limit.
-	expires := state.CreatedAt.Add(requestObjectMaximumLifetime)
-	if state.ExpiresAt.Before(expires) {
-		expires = state.ExpiresAt
-	}
-
 	// OpenID Connect Core 1.0 Section 6.1: the 'iss' claim is the client ID and the 'aud' claim is the issuer of the
 	// server.
 	claims[claimIssuer] = state.ClientID
 	claims[claimAudience] = state.Issuer
 	claims[claimIssuedAt] = jwt.NewNumericDate(state.CreatedAt)
 	claims[claimNotBefore] = jwt.NewNumericDate(state.CreatedAt)
-	claims[claimExpiry] = jwt.NewNumericDate(expires)
+	claims[claimExpiry] = jwt.NewNumericDate(requestObjectExpiry(state))
 	claims[claimID] = id
 
 	// The claims are encoded apart from the signing so that the error of the encoder, which quotes what it cannot encode,

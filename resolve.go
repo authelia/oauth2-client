@@ -478,6 +478,7 @@ func mergeMetadata(discovered, overrides Metadata) Metadata {
 	m.AuthorizationResponseIssParameterSupported = cmp.Or(o.AuthorizationResponseIssParameterSupported, m.AuthorizationResponseIssParameterSupported)
 	m.RequireSignedRequestObject = cmp.Or(o.RequireSignedRequestObject, m.RequireSignedRequestObject)
 	m.ClaimsParameterSupported = cmp.Or(o.ClaimsParameterSupported, m.ClaimsParameterSupported)
+	m.RequestURIParameterSupported = cmp.Or(o.RequestURIParameterSupported, m.RequestURIParameterSupported)
 
 	m.RequestObjectSigningAlgValuesSupported = overrideList(m.RequestObjectSigningAlgValuesSupported, o.RequestObjectSigningAlgValuesSupported)
 	m.RequestObjectEncryptionAlgValuesSupported = overrideList(m.RequestObjectEncryptionAlgValuesSupported, o.RequestObjectEncryptionAlgValuesSupported)
