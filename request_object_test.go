@@ -904,6 +904,61 @@ func TestRequestObjectReference(t *testing.T) {
 	}
 }
 
+func TestUnsignedRequestObjects(t *testing.T) {
+	requests, err := NewUnsignedRequestObjects()
+	require.NoError(t, err)
+
+	testCases := []struct {
+		name    string
+		members map[string]any
+		err     error
+	}{
+		{name: "ShouldSendIt"},
+		{name: "ShouldSendItWhenItIsAdvertised", members: map[string]any{metadataRequestObjectSigningAlgValuesSupported: []string{algES256, algNone}}},
+		{name: "ShouldRefuseWhenItIsNotAdvertised", members: map[string]any{metadataRequestObjectSigningAlgValuesSupported: []string{algES256}}, err: ErrMetadataUnsupported},
+		{name: "ShouldRefuseWhenASignatureIsRequired", members: map[string]any{metadataRequireSignedRequestObject: true}, err: ErrMetadataUnsupported},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			test := newAuthorizeTest(t, func(_ *testProvider, document map[string]any) { maps.Copy(document, tc.members) },
+				func(c *Config) { c.RequestObjects, c.Rand = requests, requestRandom() })
+
+			request, err := test.client.Authorize(t.Context(), testRedirectURI)
+			if tc.err != nil {
+				require.ErrorIs(t, err, tc.err)
+
+				return
+			}
+
+			require.NoError(t, err)
+
+			location, err := url.Parse(request.URL)
+			require.NoError(t, err)
+
+			parts := strings.Split(location.Query().Get(paramRequest), ".")
+			require.Len(t, parts, 3)
+			assert.Empty(t, parts[2])
+			assert.Equal(t, map[string]any{"alg": "none", "typ": "oauth-authz-req+jwt"}, decodeObject(t, mustDecode(t, parts[0])))
+			assert.Equal(t, expectedClaims(test.provider.URL, request.State, ScopeOpenID), decodeObject(t, mustDecode(t, parts[1])))
+		})
+	}
+}
+
+func TestUnsignedRequestObjectsShouldBeRefused(t *testing.T) {
+	_, err := NewUnsignedRequestObjects(WithRequestEncryption(Encryption{Alg: KeyManagementAlgRSAOAEP256}))
+	require.ErrorIs(t, err, ErrConfigInvalid)
+
+	requests, err := NewUnsignedRequestObjects()
+	require.NoError(t, err)
+
+	for _, option := range []ClientOption{WithRequireFAPI1(), WithRequireFAPI2()} {
+		_, err = NewClient(Config{Issuer: "https://idp.example.com", ClientID: testClientID, Auth: NoClientSecret(), RequestObjects: requests}, option)
+		require.ErrorIs(t, err, ErrConfigInvalid)
+		assert.ErrorContains(t, err, "every signing algorithm must be")
+	}
+}
+
 func TestNewRequestObjects(t *testing.T) {
 	keys := newTestKeys(t)
 

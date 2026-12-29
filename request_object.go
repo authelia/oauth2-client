@@ -10,6 +10,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/hpke"
 	"crypto/rsa"
+	"encoding/base64"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
@@ -22,7 +23,8 @@ import (
 )
 
 // RequestObjects signs, and optionally encrypts, the authorization requests of a client, as JWT-Secured Authorization
-// Requests of RFC 9101. It is made by [NewRequestObjects] and set as [Config.RequestObjects].
+// Requests of RFC 9101. It is made by [NewRequestObjects], or without a signature by [NewUnsignedRequestObjects], and set as
+// [Config.RequestObjects].
 //
 // It holds the private key of the client, so it is redacted when it is formatted or logged.
 type RequestObjects struct {
@@ -115,12 +117,59 @@ func NewRequestObjects(key any, alg SigningAlg, kid string, opts ...RequestObjec
 	return requests, nil
 }
 
+// NewUnsignedRequestObjects returns [RequestObjects] which do not sign, with the algorithm 'none' of OpenID Connect Core 1.0
+// Section 6.1, for a server which only takes some parameters in a request object, or for [WithRequestReference]. RFC 9101
+// does not permit these. [WithRequestEncryption] is [ErrConfigInvalid] with it, as is the use with [Config.RequireFAPI1] or
+// [Config.RequireFAPI2].
+//
+// Warning: such an object protects nothing. Whoever can change the request can change the object, and the server cannot know
+// that it is from the client.
+func NewUnsignedRequestObjects(opts ...RequestObjectOption) (*RequestObjects, error) {
+	requests := &RequestObjects{alg: algNone}
+
+	for _, opt := range opts {
+		opt(requests)
+	}
+
+	if requests.encryption != (Encryption{}) {
+		return nil, fmt.Errorf("%w: a request object must be signed to be encrypted", ErrConfigInvalid)
+	}
+
+	return requests, nil
+}
+
+func (r *RequestObjects) signed() bool {
+	return r != nil && r.signer != nil
+}
+
+func (r *RequestObjects) serialize(payload []byte) (string, error) {
+	if !r.signed() {
+		// OpenID Connect Core 1.0 Section 6.1: a request object without a signature has the algorithm 'none', and RFC 7515
+		// Appendix A.5 gives it an empty signature.
+		header := `{"alg":"` + algNone + `","typ":"` + requestObjectHeaderType + `"}`
+
+		return base64.RawURLEncoding.EncodeToString([]byte(header)) + "." + base64.RawURLEncoding.EncodeToString(payload) + ".", nil
+	}
+
+	signed, err := r.signer.Sign(payload)
+	if err != nil {
+		return "", fmt.Errorf("failed to sign the request object: %w", err)
+	}
+
+	object, err := signed.CompactSerialize()
+	if err != nil {
+		return "", fmt.Errorf("failed to sign the request object: %w", err)
+	}
+
+	return object, nil
+}
+
 func (c *Client) checkRequestObjects(resolved *resolvedMetadata, pushed bool) error {
 	metadata := resolved.metadata
 	requests := c.config.RequestObjects
 
 	switch {
-	case requests == nil && isTrue(metadata.RequireSignedRequestObject):
+	case !requests.signed() && isTrue(metadata.RequireSignedRequestObject):
 		return fmt.Errorf("%w: a signed request object is required and none is configured", ErrMetadataUnsupported)
 	case requests == nil:
 		return nil
@@ -241,18 +290,9 @@ func (c *Client) newRequestObject(state State, parameters url.Values, encrypter 
 		return "", fmt.Errorf("%w: the request object cannot be encoded", ErrOptionInvalid)
 	}
 
-	signed, err := c.config.RequestObjects.signer.Sign(payload)
-	if err != nil {
-		return "", fmt.Errorf("failed to sign the request object: %w", err)
-	}
-
-	object, err := signed.CompactSerialize()
-	if err != nil {
-		return "", fmt.Errorf("failed to sign the request object: %w", err)
-	}
-
-	if encrypter == nil {
-		return object, nil
+	object, err := c.config.RequestObjects.serialize(payload)
+	if err != nil || encrypter == nil {
+		return object, err
 	}
 
 	// OpenID Connect Core 1.0 Section 6.1: the request object is encrypted after it was signed.

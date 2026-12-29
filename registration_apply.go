@@ -250,7 +250,7 @@ func (r *Registration) applyProtections(config *Config) error {
 	switch alg := r.Metadata.RequestObjectSigningAlg; {
 	case r.Metadata.DPoPBoundAccessTokens && config.DPoP == nil:
 		return fmt.Errorf("%w: the client is registered for tokens which are bound with DPoP, which needs Config.DPoP", ErrConfigInvalid)
-	case r.Metadata.RequireSignedRequestObject && config.RequestObjects == nil:
+	case r.Metadata.RequireSignedRequestObject && !config.RequestObjects.signed():
 		return fmt.Errorf("%w: the client is registered for signed requests, which need Config.RequestObjects", ErrConfigInvalid)
 	// OpenID Connect Dynamic Client Registration 1.0 Section 2: the server refuses a request object which is signed with
 	// another algorithm.
