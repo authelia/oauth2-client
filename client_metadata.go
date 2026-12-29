@@ -102,7 +102,8 @@ type ClientMetadata struct {
 	IntrospectionEncryptedResponseAlg KeyManagementAlg     `json:"introspection_encrypted_response_alg,omitempty"`
 	IntrospectionEncryptedResponseEnc ContentEncryptionAlg `json:"introspection_encrypted_response_enc,omitempty"`
 
-	// RequestObjectSigningAlg is the algorithm of [NewRequestObjects].
+	// RequestObjectSigningAlg is the algorithm of [NewRequestObjects]. It can only be 'none', for [NewUnsignedRequestObjects],
+	// with RegistrationConfig.AllowUnsignedRequestObjects.
 	RequestObjectSigningAlg SigningAlg `json:"request_object_signing_alg,omitempty"`
 
 	// RequestObjectEncryptionAlg and RequestObjectEncryptionEnc are those of [WithRequestEncryption].
@@ -240,7 +241,7 @@ func (m ClientMetadata) check(config RegistrationConfig) error {
 		return err
 	}
 
-	return m.checkAlgs()
+	return m.checkAlgs(config.AllowUnsignedRequestObjects)
 }
 
 func (m ClientMetadata) checkKeys() error {
@@ -265,14 +266,17 @@ func (m ClientMetadata) checkKeys() error {
 	return nil
 }
 
-func (m ClientMetadata) checkAlgs() error {
+func (m ClientMetadata) checkAlgs(allowUnsignedRequests bool) error {
+	// RFC 9101 Section 10.5: 'none' is not permitted when the requests must be signed.
+	allowUnsignedRequests = allowUnsignedRequests && !m.RequireSignedRequestObject
+
 	for name, alg := range map[string]SigningAlg{
 		clientMetadataAuthSigningAlg: m.TokenEndpointAuthSigningAlg, clientMetadataIDTokenSigningAlg: m.IDTokenSignedResponseAlg,
 		clientMetadataUserInfoSigningAlg: m.UserInfoSignedResponseAlg, clientMetadataAuthorizationSigningAlg: m.AuthorizationSignedResponseAlg,
 		clientMetadataIntrospectionSigningAlg: m.IntrospectionSignedResponseAlg, clientMetadataRequestObjectSigningAlg: m.RequestObjectSigningAlg,
 	} {
 		// ASVS v5.0.0-9.1.2: 'none' is not an algorithm which this package accepts or uses.
-		if alg == algNone {
+		if alg == algNone && (name != clientMetadataRequestObjectSigningAlg || !allowUnsignedRequests) {
 			return fmt.Errorf("%w: the %s must not be none", ErrConfigInvalid, name)
 		}
 	}

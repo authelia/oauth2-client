@@ -237,7 +237,8 @@ type Config struct {
 
 	// RequestObjects, from [NewRequestObjects], signs the parameters of every authorization request into a request object,
 	// as defined by RFC 9101, so that they cannot be changed on the way to the server. Only the configuration turns this on:
-	// a server which requires it while this is nil is an error from [Client.Authorize].
+	// a server which requires it while this is nil is an error from [Client.Authorize]. Those of [NewUnsignedRequestObjects] are
+	// not signed, and protect nothing.
 	RequestObjects *RequestObjects
 
 	// AllowMissingIssuerParameter accepts an authorization response without the 'iss' parameter of RFC 9207, from a server
@@ -603,8 +604,8 @@ func validateConfig(config Config) error {
 		return fmt.Errorf("%w: the discovery mode is unknown", ErrConfigInvalid)
 	case !config.ResponseMode.supported():
 		return fmt.Errorf("%w: the response mode is unknown", ErrConfigInvalid)
-	case config.RequestObjects != nil && config.RequestObjects.signer == nil:
-		return fmt.Errorf("%w: the request objects were not made by NewRequestObjects", ErrConfigInvalid)
+	case config.RequestObjects != nil && config.RequestObjects.alg == "":
+		return fmt.Errorf("%w: the request objects were not made by NewRequestObjects or NewUnsignedRequestObjects", ErrConfigInvalid)
 	}
 
 	if err := cmp.Or(validateIDTokenMAC(config), validateSigningAlgs(config)); err != nil {

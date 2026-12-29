@@ -431,7 +431,8 @@
 //     beside the request object, as OpenID Connect Core Section 6.1 describes. [WithRequestEncryption] also hides the
 //     parameters in the object, and needs a key for encryption in the key set of the server. A request which is not
 //     pushed still shows 'client_id', and with the 'openid' scope 'response_type' and 'scope', beside the object.
-//     [WithRequestReference] sends a URL of the object instead, for a server without pushed requests.
+//     [WithRequestReference] sends a URL of the object instead, for a server without pushed requests. An object of
+//     [NewUnsignedRequestObjects] has none of this protection.
 //   - A signed response mode, Config.ResponseMode (JARM), stops a response from being forged or changed, such as a
 //     response of another server in a mix-up attack. It needs the server to support the mode. The library refuses a
 //     response which is not signed, so this does not depend on a requirement at the server.

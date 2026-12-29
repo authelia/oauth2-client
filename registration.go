@@ -45,6 +45,10 @@ type RegistrationConfig struct {
 	// [Config.AllowInsecureRedirectURI] does.
 	AllowInsecureRedirectURI bool
 
+	// AllowUnsignedRequestObjects permits the algorithm 'none' for ClientMetadata.RequestObjectSigningAlg, which registers a
+	// client for [NewUnsignedRequestObjects].
+	AllowUnsignedRequestObjects bool
+
 	// AllowInsecureLoopback permits 'http' URLs whose host is a loopback address, for development and tests.
 	AllowInsecureLoopback bool
 }

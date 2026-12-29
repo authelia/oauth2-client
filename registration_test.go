@@ -300,6 +300,9 @@ func TestRegistrationApply(t *testing.T) {
 	requests, err := NewRequestObjects(keys.rsa, SigningAlgPS256, "")
 	require.NoError(t, err)
 
+	unsigned, err := NewUnsignedRequestObjects()
+	require.NoError(t, err)
+
 	testCases := []struct {
 		name     string
 		have     ClientMetadata
@@ -385,6 +388,8 @@ func TestRegistrationApply(t *testing.T) {
 		{name: "ShouldRefuseAReplacedEncryption", have: ClientMetadata{UserInfoEncryptedResponseAlg: KeyManagementAlgRSAOAEP}, replaced: []string{"userinfo_encrypted_response_enc"}, err: "userinfo_encrypted_response_enc"},
 		{name: "ShouldRefuseDPoPWithoutAKey", have: ClientMetadata{DPoPBoundAccessTokens: true}, err: "Config.DPoP"},
 		{name: "ShouldRefuseSignedRequestsWithoutAKey", have: ClientMetadata{RequireSignedRequestObject: true}, err: "Config.RequestObjects"},
+		{name: "ShouldRefuseUnsignedRequestsWhichMustBeSigned", have: ClientMetadata{RequireSignedRequestObject: true}, config: Config{RequestObjects: unsigned}, err: "Config.RequestObjects"},
+		{name: "ShouldRefuseUnsignedRequestsForAnAlgorithm", have: ClientMetadata{RequestObjectSigningAlg: SigningAlgPS256}, config: Config{RequestObjects: unsigned}, err: "Config.RequestObjects"},
 		{name: "ShouldRefuseAnotherRequestAlgorithm", have: ClientMetadata{RequestObjectSigningAlg: SigningAlgRS256}, config: Config{RequestObjects: requests}, err: "Config.RequestObjects"},
 		{name: "ShouldRefuseAProtectionWhichWasNotRegistered", replaced: []string{"dpop_bound_access_tokens"}, err: "dpop_bound_access_tokens"},
 	}

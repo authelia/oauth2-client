@@ -64,7 +64,7 @@ func fapi1Requirements(config Config) []fapiRequirement {
 	return []fapiRequirement{
 		{hasFAPIMethods(config.Auth), "Config.Auth must be private_key_jwt or mutual TLS (Part 2 Section 5.2.2)"},
 		{config.MutualTLS, "Config.MutualTLS must bind the tokens (Part 2 Section 5.2.3)"},
-		{config.RequestObjects != nil, "Config.RequestObjects must sign the requests (Part 2 Section 5.2.3)"},
+		{config.RequestObjects.signed(), "Config.RequestObjects must sign the requests (Part 2 Section 5.2.3)"},
 		{usesDiscoveredURLs(config), "the URLs must be those of the discovered metadata, not of Config.Metadata (Part 1 Section 5.2.3)"},
 		{!config.SharedRedirectURI, "Config.SharedRedirectURI must not be set (Part 1 Section 5.2.3)"},
 		{!config.DisableNonce, "Config.DisableNonce must not be set (Part 1 Section 5.2.3)"},
