@@ -44,8 +44,8 @@ signature, which `NewUnsignedRequestObjects` is for. The other plans are the ord
 
 ## FAPI
 
-These plans use the options `WithRequireFAPI1` and `WithRequireFAPI2`, for the plain profile with OpenID Connect. The
-application also calls the API of the suite with its token:
+These plans use the options `WithRequireFAPI1Advanced` and `WithRequireFAPI2`, for the plain profile with OpenID
+Connect. The application also calls the API of the suite with its token:
 
 | Plan                       | Client authentication | Tokens bound with | Request           | Response        |
 | -------------------------- | --------------------- | ----------------- | ----------------- | --------------- |

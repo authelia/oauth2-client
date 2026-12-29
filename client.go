@@ -390,7 +390,8 @@ type Config struct {
 	AllowUnboundTokens bool
 
 	// PermittedSigningAlgs are the algorithms which may be selected from the metadata, for ID Tokens and authorization
-	// responses. The default is every supported algorithm, or those of the profile with RequireFAPI1 or RequireFAPI2.
+	// responses. The default is every supported algorithm, or those of the profile with RequireFAPI1Advanced or
+	// RequireFAPI2.
 	PermittedSigningAlgs []SigningAlg
 
 	// Keys provides the keys of the authorization server: those which verify its signatures and, when request objects are
@@ -427,12 +428,19 @@ type Config struct {
 	// to validate a stored token with [Client.ValidateIDToken]. A negative limit is none, and then only 'exp' ends a token.
 	TokenAgeLimit time.Duration
 
-	// RequireFAPI1 refuses what does not meet FAPI 1.0 Part 2: Advanced. [NewClient] then returns [ErrConfigInvalid] with
-	// every setting which is wrong, and [Client.Authorize] and [Client.Password] return [ErrOptionInvalid] for what the
+	// RequireFAPI1Baseline refuses what does not meet FAPI 1.0 Part 1: Baseline. [NewClient] then returns [ErrConfigInvalid]
+	// with every setting which is wrong, and [Client.Authorize] and [Client.Password] return [ErrOptionInvalid] for what the
+	// profile does not allow. It does not restrict the signing algorithms. The section "FAPI 1.0" of the package
+	// documentation has the settings, and what this cannot check. RequireFAPI1Advanced is the stricter profile, and requires
+	// all of this too.
+	RequireFAPI1Baseline bool
+
+	// RequireFAPI1Advanced refuses what does not meet FAPI 1.0 Part 2: Advanced. [NewClient] then returns [ErrConfigInvalid]
+	// with every setting which is wrong, and [Client.Authorize] and [Client.Password] return [ErrOptionInvalid] for what the
 	// profile does not allow. It sets RequireStateHash, and PermittedSigningAlgs are those of the profile by default. The
 	// section "FAPI 1.0" of the package documentation has the settings, and what this cannot check. With RequireFAPI2 too,
 	// both profiles must be met.
-	RequireFAPI1 bool
+	RequireFAPI1Advanced bool
 
 	// RequireFAPI2 refuses what does not meet the FAPI 2.0 Security Profile. [NewClient] then returns [ErrConfigInvalid] with
 	// every setting which is wrong, and [Client.Authorize] and [Client.Password] return [ErrOptionInvalid] for what the
@@ -538,15 +546,15 @@ func withDefaults(config Config) Config {
 		config.PermittedSigningAlgs = supportedSigningAlgs
 
 		switch {
-		// Those of FAPI 1.0 are also of FAPI 2.0.
-		case config.RequireFAPI1:
-			config.PermittedSigningAlgs = fapi1SigningAlgs
+		// Those of FAPI 1.0 Part 2: Advanced are also of FAPI 2.0.
+		case config.RequireFAPI1Advanced:
+			config.PermittedSigningAlgs = fapi1AdvancedSigningAlgs
 		case config.RequireFAPI2:
 			config.PermittedSigningAlgs = fapiSigningAlgs
 		}
 	}
 
-	config.RequireStateHash = config.RequireStateHash || config.RequireFAPI1
+	config.RequireStateHash = config.RequireStateHash || config.RequireFAPI1Advanced
 
 	config.PermittedSigningAlgs = slices.Clone(config.PermittedSigningAlgs)
 	config.TrustedAudiences = slices.Clone(config.TrustedAudiences)

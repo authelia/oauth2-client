@@ -952,7 +952,7 @@ func TestUnsignedRequestObjectsShouldBeRefused(t *testing.T) {
 	requests, err := NewUnsignedRequestObjects()
 	require.NoError(t, err)
 
-	for _, option := range []ClientOption{WithRequireFAPI1(), WithRequireFAPI2()} {
+	for _, option := range []ClientOption{WithRequireFAPI1Advanced(), WithRequireFAPI2()} {
 		_, err = NewClient(Config{Issuer: "https://idp.example.com", ClientID: testClientID, Auth: NoClientSecret(), RequestObjects: requests}, option)
 		require.ErrorIs(t, err, ErrConfigInvalid)
 		assert.ErrorContains(t, err, "every signing algorithm must be")

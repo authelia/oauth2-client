@@ -976,7 +976,7 @@ func (s *conformanceSuite) fapiConfig(t *testing.T, issuer string, module confor
 		config.AllowUndeclaredPKCE = !config.RequirePAR
 		config.AllowMissingIssuerParameter = true
 
-		return config, []rp.ClientOption{rp.WithRequireFAPI1()}
+		return config, []rp.ClientOption{rp.WithRequireFAPI1Advanced()}
 	}
 
 	config.RequirePAR = true
