@@ -12,6 +12,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
@@ -347,11 +348,14 @@ func decodeMetadata(document []byte) (metadata Metadata, booleans []string, err 
 	// The error is not kept as it may quote the document.
 	// OpenID Connect Discovery 1.0 Section 5: member names are compared by code points, without normalization or
 	// folding of case.
-	if json.Unmarshal(document, &metadata, members) != nil {
+	plain, extra, err := unmarshalWithExtra[plainMetadata](document, members)
+	if err != nil {
 		return Metadata{}, nil, ErrResponseInvalid
 	}
 
-	return metadata, booleans, nil
+	plain.Extra = extra
+
+	return Metadata(plain), booleans, nil
 }
 
 func decodeMember[T any](decoder *jsontext.Decoder, value *T, malformed T, opts ...json.Options) error {
@@ -505,6 +509,16 @@ func mergeMetadata(discovered, overrides Metadata) Metadata {
 	m.ACRValuesSupported = overrideList(m.ACRValuesSupported, o.ACRValuesSupported)
 	m.DPoPSigningAlgValuesSupported = overrideList(m.DPoPSigningAlgValuesSupported, o.DPoPSigningAlgValuesSupported)
 	m.RefreshTokenExpirationTypesSupported = overrideList(m.RefreshTokenExpirationTypesSupported, o.RefreshTokenExpirationTypesSupported)
+
+	if len(o.Extra) > 0 {
+		extra := maps.Clone(m.Extra)
+		if extra == nil {
+			extra = make(map[string]any, len(o.Extra))
+		}
+
+		maps.Copy(extra, o.Extra)
+		m.Extra = extra
+	}
 
 	return m
 }

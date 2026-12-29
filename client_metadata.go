@@ -7,7 +7,6 @@ package oauth2
 import (
 	"encoding/json/v2"
 	"fmt"
-	"reflect"
 	"slices"
 	"strings"
 
@@ -177,51 +176,17 @@ type plainClientMetadata ClientMetadata
 
 // MarshalJSON implements [json.Marshaler]. The members of Extra are beside the others.
 func (m ClientMetadata) MarshalJSON() ([]byte, error) {
-	data, err := json.Marshal(plainClientMetadata(m))
-	if err != nil || len(m.Extra) == 0 {
-		return data, err
-	}
-
-	var members map[string]any
-
-	if err = json.Unmarshal(data, &members); err != nil {
-		return nil, err
-	}
-
-	for name, value := range m.Extra {
-		if slices.Contains(clientMetadataNames(), name) {
-			return nil, fmt.Errorf("%w: the client metadata has a field for a member of Extra", ErrConfigInvalid)
-		}
-
-		members[name] = value
-	}
-
-	return json.Marshal(members, json.Deterministic(true))
+	return marshalWithExtra(plainClientMetadata(m), m.Extra)
 }
 
 // UnmarshalJSON implements [json.Unmarshaler]. The members which are not known are in Extra.
 func (m *ClientMetadata) UnmarshalJSON(data []byte) error {
-	var (
-		plain   plainClientMetadata
-		members map[string]any
-	)
-
-	if err := json.Unmarshal(data, &plain); err != nil {
+	plain, extra, err := unmarshalWithExtra[plainClientMetadata](data)
+	if err != nil {
 		return err
 	}
 
-	if err := json.Unmarshal(data, &members); err != nil {
-		return err
-	}
-
-	for _, name := range clientMetadataNames() {
-		delete(members, name)
-	}
-
-	if len(members) > 0 {
-		plain.Extra = members
-	}
-
+	plain.Extra = extra
 	*m = ClientMetadata(plain)
 
 	return nil
@@ -230,34 +195,12 @@ func (m *ClientMetadata) UnmarshalJSON(data []byte) error {
 // Decode stores the metadata, with the members of Extra, in the value pointed to by dest, following the rules of
 // [json.Unmarshal] of encoding/json/v2, which match member names exactly. A failure is [ErrResponseInvalid].
 func (m ClientMetadata) Decode(dest any) error {
-	data, err := json.Marshal(m)
-	if err == nil {
-		err = json.Unmarshal(data, dest)
-	}
-
-	// The reason is not included as it may quote a value.
-	if err != nil {
-		return fmt.Errorf("%w: the client metadata cannot be decoded into the destination", ErrResponseInvalid)
-	}
-
-	return nil
-}
-
-func clientMetadataNames() (names []string) {
-	for _, field := range reflect.VisibleFields(reflect.TypeFor[ClientMetadata]()) {
-		if name, _, _ := strings.Cut(field.Tag.Get("json"), ","); name != "-" {
-			names = append(names, name)
-		}
-	}
-
-	return names
+	return decodeInto(m, dest, "client metadata")
 }
 
 func (m ClientMetadata) check(config RegistrationConfig) error {
-	for name := range m.Extra {
-		if slices.Contains(registrationMembers, name) || slices.Contains(clientMetadataNames(), name) {
-			return fmt.Errorf("%w: ClientMetadata.Extra must not have the member %s", ErrConfigInvalid, name)
-		}
+	if err := checkExtra("ClientMetadata", m.Extra, slices.Concat(registrationMembers, memberNames[ClientMetadata]())); err != nil {
+		return err
 	}
 
 	for _, redirectURI := range m.RedirectURIs {

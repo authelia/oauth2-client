@@ -6,6 +6,7 @@ package oauth2
 
 import (
 	jsonv1 "encoding/json"
+	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"net/http"
 	"testing"
@@ -40,6 +41,7 @@ func TestMetadataShouldRoundTrip(t *testing.T) {
 		PromptValuesSupported:                              []string{"login"},
 		AuthorizationDetailsTypesSupported:                 []string{testDetailType},
 		ClaimsParameterSupported:                           new(true),
+		Extra:                                              map[string]any{"service_documentation": "https://idp.example.com/docs", "limits": map[string]any{"requests": float64(5)}},
 	}
 
 	testCases := []struct {
@@ -201,4 +203,108 @@ func TestMetadata(t *testing.T) {
 			assert.Equal(t, insecure, endpoint.value(resolved))
 		})
 	}
+}
+
+func TestMetadataExtra(t *testing.T) {
+	const service, tenant = "service_documentation", "tenant"
+
+	provider := newTestProvider(t)
+	document := provider.metadata()
+	document[service], document[tenant] = "https://idp.example.com/docs", map[string]any{"id": "a", "regions": []string{"eu"}}
+	provider.handle(wellKnownOpenID, serveJSON(http.StatusOK, document))
+
+	config := provider.config()
+	config.Metadata.Extra = map[string]any{service: "https://other.example.com/docs", "configured": true}
+
+	client := newTestClient(t, config)
+	config.Metadata.Extra["configured"] = false
+
+	resolved, err := client.Resolve(t.Context())
+	require.NoError(t, err)
+
+	expected := map[string]any{service: "https://other.example.com/docs", "configured": true, tenant: map[string]any{"id": "a", "regions": []any{"eu"}}}
+	assert.Equal(t, expected, resolved.Extra)
+
+	var actual struct {
+		TokenEndpoint string `json:"token_endpoint"`
+		Tenant        struct {
+			ID      string   `json:"id"`
+			Regions []string `json:"regions"`
+		} `json:"tenant"`
+	}
+
+	require.NoError(t, resolved.Decode(&actual))
+	assert.Equal(t, resolved.TokenEndpoint, actual.TokenEndpoint)
+	assert.Equal(t, "a", actual.Tenant.ID)
+	assert.Equal(t, []string{"eu"}, actual.Tenant.Regions)
+
+	require.ErrorIs(t, resolved.Decode(new(struct {
+		Tenant string `json:"tenant"`
+	})), ErrResponseInvalid)
+
+	stored := config
+	stored.Discovery, stored.Metadata = DiscoveryDisabled, *resolved
+
+	reused, err := newTestClient(t, stored).Resolve(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, resolved, reused)
+
+	resolved.Extra[tenant].(map[string]any)["id"] = "changed"
+
+	again, err := client.Resolve(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, expected, again.Extra)
+}
+
+func TestMetadataExtraShouldBeCopied(t *testing.T) {
+	var absent map[string]string
+
+	extra := func() map[string]any {
+		return map[string]any{"map": map[string]string{"id": "a"}, "nested": map[string][]any{"a": {[]int{1}, nil}}, "bytes": []byte("a"), "absent": absent, "null": nil}
+	}
+
+	provider := newTestProvider(t)
+	config := provider.config()
+	config.Metadata.Extra = extra()
+
+	client := newTestClient(t, config)
+
+	change := func(extra map[string]any) {
+		extra["map"].(map[string]string)["id"] = "changed"
+		extra["nested"].(map[string][]any)["a"][0].([]int)[0] = 2
+		extra["bytes"].([]byte)[0] = 'b'
+	}
+
+	change(config.Metadata.Extra)
+
+	for range 2 {
+		resolved, err := client.Resolve(t.Context())
+		require.NoError(t, err)
+		assert.Equal(t, extra(), resolved.Extra)
+
+		change(resolved.Extra)
+	}
+}
+
+func TestMetadataExtraShouldLeaveOutWhatCannotBeRead(t *testing.T) {
+	provider := newTestProvider(t)
+	document := provider.metadata()
+	document[metadataRegistrationEndpoint], document["large"], document["tenant"] = jsontext.Value("1e400"), jsontext.Value(`{"a":[1e400]}`), "a"
+	provider.handle(wellKnownOpenID, serveJSON(http.StatusOK, document))
+
+	resolved, err := newTestClient(t, provider.config()).Resolve(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, resolved.RegistrationEndpoint)
+	assert.Equal(t, map[string]any{"tenant": "a"}, resolved.Extra)
+}
+
+func TestMetadataExtraShouldRefuseAMemberWithAField(t *testing.T) {
+	metadata := Metadata{Issuer: "https://idp.example.com", Extra: map[string]any{metadataTokenEndpoint: "https://other.example.com"}}
+
+	_, err := metadata.MarshalJSON()
+	require.ErrorIs(t, err, ErrConfigInvalid)
+
+	_, err = NewClient(Config{Issuer: metadata.Issuer, ClientID: testClientID, Auth: NoClientSecret(), Metadata: metadata})
+	require.ErrorIs(t, err, ErrConfigInvalid)
+	assert.ErrorContains(t, err, metadataTokenEndpoint)
 }

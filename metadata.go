@@ -5,14 +5,15 @@
 package oauth2
 
 import (
+	"encoding/json/v2"
 	"fmt"
 	"slices"
 	"strings"
 )
 
-// Metadata is the metadata of an authorization server, as defined by RFC 8414 and OpenID Connect Discovery 1.0. It has
-// only the values which this package uses. Its JSON form has only the values which are present and the issuer, so that it
-// can be stored and used as [Config.Metadata].
+// Metadata is the metadata of an authorization server, as defined by RFC 8414 and OpenID Connect Discovery 1.0. The members
+// which this package does not use are in Extra, and [Metadata.Decode] reads them into a type of the caller. Its JSON form
+// has only the values which are present and the issuer, so that it can be stored and used as [Config.Metadata].
 //
 // The exception is a DeviceAuthorizationEndpoint, RevocationEndpoint, IntrospectionEndpoint, EndSessionEndpoint,
 // CheckSessionIframe or RegistrationEndpoint which is not secure, or, with mutual TLS, an alias of one of the first three in MTLSEndpointAliases. Resolution lets it
@@ -241,6 +242,38 @@ type Metadata struct {
 	// ACRValuesSupported lists the Authentication Context Class References which the authorization server supports. This
 	// package does not check requested values against it.
 	ACRValuesSupported []string `json:"acr_values_supported,omitzero"`
+
+	// Extra are the members which this package does not use, such as 'service_documentation', with numbers as float64. A
+	// member with a number which is too large for that is left out. This package checks none of them, including the URLs and
+	// the signature of 'signed_metadata'. Those of [Config.Metadata] override the discovered ones one by one, and cannot have
+	// a member which another field is for.
+	Extra map[string]any `json:"-"`
+}
+
+type plainMetadata Metadata
+
+// MarshalJSON implements [json.Marshaler]. The members of Extra are beside the others.
+func (m Metadata) MarshalJSON() ([]byte, error) {
+	return marshalWithExtra(plainMetadata(m), m.Extra)
+}
+
+// UnmarshalJSON implements [json.Unmarshaler]. The members which another field is not for are in Extra.
+func (m *Metadata) UnmarshalJSON(data []byte) error {
+	plain, extra, err := unmarshalWithExtra[plainMetadata](data)
+	if err != nil {
+		return err
+	}
+
+	plain.Extra = extra
+	*m = Metadata(plain)
+
+	return nil
+}
+
+// Decode stores the metadata, with the members of Extra, in the value pointed to by dest, following the rules of
+// [json.Unmarshal] of encoding/json/v2, which match member names exactly. A failure is [ErrResponseInvalid].
+func (m Metadata) Decode(dest any) error {
+	return decodeInto(m, dest, "server metadata")
 }
 
 func (m Metadata) clone() Metadata {
@@ -279,6 +312,10 @@ func (m Metadata) clone() Metadata {
 	m.AuthorizationResponseIssParameterSupported = cloneBool(m.AuthorizationResponseIssParameterSupported)
 	m.RequireSignedRequestObject = cloneBool(m.RequireSignedRequestObject)
 	m.ClaimsParameterSupported = cloneBool(m.ClaimsParameterSupported)
+
+	if m.Extra != nil {
+		m.Extra, _ = cloneValue(m.Extra).(map[string]any)
+	}
 
 	return m
 }
@@ -345,3 +382,8 @@ func checkMetadataURLs(allowLoopback bool, urls ...metadataURL) error {
 
 	return nil
 }
+
+var (
+	_ json.Marshaler   = Metadata{}
+	_ json.Unmarshaler = (*Metadata)(nil)
+)
