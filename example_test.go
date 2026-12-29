@@ -6,6 +6,7 @@ package oauth2_test
 
 import (
 	"context"
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -668,6 +669,38 @@ func ExampleWithAuthorizationDetails() {
 }
 
 // A command line tool which signs its user in with the device authorization grant.
+func ExampleWithRequestReference() {
+	newRequestObjects := func(key crypto.Signer, store func(ctx context.Context, id, object string, expires time.Time) error) (*oauth2.RequestObjects, error) {
+		publish := func(ctx context.Context, object string, expires time.Time) (string, error) {
+			// The path cannot be guessed, as whoever knows it can read the request.
+			id := rand.Text()
+
+			return "https://app.example.com/requests/" + id, store(ctx, id, object, expires)
+		}
+
+		return oauth2.NewRequestObjects(key, oauth2.SigningAlgES256, "signing-key", oauth2.WithRequestReference(publish))
+	}
+
+	// This answers GET /requests/{id}. The server may ask more than once until the object expires.
+	serve := func(load func(ctx context.Context, id string) (object string, ok bool)) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			object, ok := load(r.Context(), r.PathValue("id"))
+			if !ok {
+				http.NotFound(w, r)
+
+				return
+			}
+
+			w.Header().Set("Content-Type", "application/oauth-authz-req+jwt")
+			w.Header().Set("Cache-Control", "no-store")
+
+			_, _ = io.WriteString(w, object)
+		}
+	}
+
+	_, _ = newRequestObjects, serve
+}
+
 func Example_deviceFlow() {
 	client, err := oauth2.NewClient(oauth2.Config{
 		Issuer:   "https://idp.example.com",

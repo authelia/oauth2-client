@@ -109,6 +109,10 @@ type ClientMetadata struct {
 	RequestObjectEncryptionAlg KeyManagementAlg     `json:"request_object_encryption_alg,omitempty"`
 	RequestObjectEncryptionEnc ContentEncryptionAlg `json:"request_object_encryption_enc,omitempty"`
 
+	// RequestURIs are the URLs of [WithRequestReference]. It is up to the server whether a URL which begins with one of them is
+	// accepted too.
+	RequestURIs []string `json:"request_uris,omitempty"`
+
 	// RequireSignedRequestObject has the server refuse a request of the client which is not signed, RFC 9101.
 	RequireSignedRequestObject bool `json:"require_signed_request_object,omitzero"`
 
@@ -222,6 +226,12 @@ func (m ClientMetadata) check(config RegistrationConfig) error {
 		}
 
 		if err := checkURL(name, value, config.AllowInsecureLoopback); err != nil {
+			return fmt.Errorf("%w: %w", ErrConfigInvalid, err)
+		}
+	}
+
+	for _, requestURI := range m.RequestURIs {
+		if err := checkURL(clientMetadataRequestURIs, requestURI, config.AllowInsecureLoopback); err != nil {
 			return fmt.Errorf("%w: %w", ErrConfigInvalid, err)
 		}
 	}

@@ -110,6 +110,11 @@ type Metadata struct {
 	// Resolution does not check it.
 	RequestObjectEncryptionEncValuesSupported []string `json:"request_object_encryption_enc_values_supported,omitzero"`
 
+	// RequestURIParameterSupported reports that the authorization server supports the 'request_uri' parameter, as defined by
+	// OpenID Connect Core 1.0 Section 6.2. Nil means true. When it is false [Client.Authorize] refuses a request of
+	// [WithRequestReference] which is not pushed. Resolution does not check it.
+	RequestURIParameterSupported *bool `json:"request_uri_parameter_supported,omitzero"`
+
 	// ScopesSupported lists scopes which the authorization server supports, though it need not list all of them. This
 	// package does not check the requested scopes against it.
 	ScopesSupported []string `json:"scopes_supported,omitzero"`
@@ -312,6 +317,7 @@ func (m Metadata) clone() Metadata {
 	m.AuthorizationResponseIssParameterSupported = cloneBool(m.AuthorizationResponseIssParameterSupported)
 	m.RequireSignedRequestObject = cloneBool(m.RequireSignedRequestObject)
 	m.ClaimsParameterSupported = cloneBool(m.ClaimsParameterSupported)
+	m.RequestURIParameterSupported = cloneBool(m.RequestURIParameterSupported)
 
 	if m.Extra != nil {
 		m.Extra, _ = cloneValue(m.Extra).(map[string]any)

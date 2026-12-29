@@ -71,7 +71,8 @@ func (r AuthorizationRequest) GoString() string {
 // [ErrKeysUnavailable].
 //
 // With [Config.RequestObjects] the parameters are sent in a signed request object, and the query of the URL or the pushed
-// request has only what must be beside it.
+// request has only what must be beside it. With [WithRequestReference] the object is published first, unless the request is
+// pushed.
 func (c *Client) Authorize(ctx context.Context, redirectURI string, opts ...AuthorizeOption) (*AuthorizationRequest, error) {
 	if err := checkRedirectURI(redirectURI); err != nil {
 		return nil, err
@@ -97,7 +98,7 @@ func (c *Client) Authorize(ctx context.Context, redirectURI string, opts ...Auth
 		return nil, err
 	}
 
-	if err = c.checkProtections(resolved, redirectURI, options); err != nil {
+	if err = c.checkProtections(resolved, redirectURI, options, pushed); err != nil {
 		return nil, err
 	}
 
@@ -119,7 +120,7 @@ func (c *Client) Authorize(ctx context.Context, redirectURI string, opts ...Auth
 
 	if c.config.RequestObjects != nil {
 		// ASVS v5.0.0-10.4.15: the end user cannot change what is signed.
-		if parameters, err = c.requestObjectParameters(state, parameters, query, encrypter, pushed); err != nil {
+		if parameters, err = c.requestObjectParameters(ctx, state, parameters, query, encrypter, pushed); err != nil {
 			return nil, err
 		}
 	}
@@ -207,7 +208,7 @@ func (c *Client) checkReplacedProtections(options *authorizeOptions) error {
 	}
 }
 
-func (c *Client) checkProtections(resolved *resolvedMetadata, redirectURI string, options *authorizeOptions) error {
+func (c *Client) checkProtections(resolved *resolvedMetadata, redirectURI string, options *authorizeOptions, pushed bool) error {
 	if err := c.checkFAPIRequest(redirectURI, options); err != nil {
 		return err
 	}
@@ -252,7 +253,7 @@ func (c *Client) checkProtections(resolved *resolvedMetadata, redirectURI string
 		}
 	}
 
-	return c.checkRequestObjects(resolved)
+	return c.checkRequestObjects(resolved, pushed)
 }
 
 func checkRedirectURI(redirectURI string) error {

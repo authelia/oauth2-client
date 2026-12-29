@@ -134,6 +134,7 @@ func TestClientMetadataCheck(t *testing.T) {
 		{name: "ShouldRefuseAnInsecureKeysURL", have: ClientMetadata{JWKSURI: "http://app.example.com/jwks"}, err: ErrURLInsecure},
 		{name: "ShouldRefuseAnInsecureSectorURL", have: ClientMetadata{SectorIdentifierURI: "http://app.example.com/sector"}, err: ErrURLInsecure},
 		{name: "ShouldRefuseAnInsecureInitiationURL", have: ClientMetadata{InitiateLoginURI: "http://app.example.com/login"}, err: ErrURLInsecure},
+		{name: "ShouldRefuseAnInsecureRequestURI", have: ClientMetadata{RequestURIs: []string{"http://app.example.com/request"}}, err: ErrURLInsecure},
 		{name: "ShouldRefuseNoneForIDTokens", have: ClientMetadata{IDTokenSignedResponseAlg: algNone}, err: ErrConfigInvalid},
 		{name: "ShouldRefuseNoneForRequestObjects", have: ClientMetadata{RequestObjectSigningAlg: algNone}, err: ErrConfigInvalid},
 		{name: "ShouldRefuseAnEncWithoutAnAlg", have: ClientMetadata{UserInfoEncryptedResponseEnc: ContentEncryptionAlgA256GCM}, err: ErrConfigInvalid},
