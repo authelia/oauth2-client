@@ -723,9 +723,10 @@
 // has the secrets of the client, and use it again when the application starts.
 //
 // A server may register something else than what was requested. Registration.Replaced has the names of these members. Apply
-// refuses those which would make the client weaker without notice, and the application must look at the others which it
-// relies on, such as 'redirect_uris' and 'grant_types'. A setting which Apply does not know, such as the scopes of the
-// Config, stays that of the application.
+// refuses those which would make the client weaker without notice, also when the server left the authentication method, a
+// signing algorithm or an encryption out of its response, and the application must look at the others which it relies on,
+// such as 'redirect_uris' and 'grant_types'. A setting which Apply does not know, such as the scopes of the Config, stays
+// that of the application.
 //
 // A secret may expire, see Registration.ClientSecretExpiresAt. The client must then be registered again, or be changed with
 // RFC 7592, which this package does not implement.

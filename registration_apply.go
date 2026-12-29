@@ -40,7 +40,7 @@ type registeredEncryption struct {
 // algorithm which config leaves empty must also be one of [Config.PermittedSigningAlgs], when that is set. A secret which has
 // expired is refused.
 //
-// A member which the server did not send changes nothing, as the server may not know it.
+// Any other member which the server did not send changes nothing, as the server may not know it.
 func (r *Registration) Apply(config Config) (Config, error) {
 	switch {
 	case r.Issuer == "" || r.ClientID == "":
