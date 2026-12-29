@@ -196,6 +196,9 @@ const (
 
 	// EndpointEndSession is the end session endpoint, which the browser of the end user is sent to.
 	EndpointEndSession Endpoint = "end_session"
+
+	// EndpointRegistration is the client registration endpoint.
+	EndpointRegistration Endpoint = "registration"
 )
 
 // ServerError is an error response returned by the authorization server.

@@ -388,7 +388,7 @@
 //
 // # Secrets and logging
 //
-// A [State], a [Token], a [Result] and a [DeviceAuthorization] hold secrets, and marshal them as JSON so that they can
+// A [State], a [Token], a [Result], a [DeviceAuthorization] and a [Registration] hold secrets, and marshal them as JSON so that they can
 // be stored. A State also has a compact MessagePack form, [State.MarshalMsg]. An [AuthorizationResponse] also holds secrets, and cannot be stored. A [LogoutState] marshals its state,
 // and a [LogoutRequest] has a URL which may have an ID Token. An [IDToken], a Result, an [Introspection] and a
 // [LogoutToken] also marshal the claims of the end user, or of a logout. Store them as you would a password.
@@ -690,6 +690,23 @@
 //	config.FetchClient = resilient.New(resilient.WithETagCache(resilient.NewMemoryCache(16)))
 //
 // A member of the wrong JSON type in the document only matters when the client needs it, see [Client.Resolve].
+//
+// # Registering a client
+//
+// [Register] registers a client with a server which supports RFC 7591 or OpenID Connect Dynamic Client Registration 1.0, and
+// [Registration.Apply] adds the result to a [Config]. It does this once for each server: store the [Registration], which
+// has the secrets of the client, and use it again when the application starts.
+//
+// A server may register something else than what was requested. Registration.Replaced has the names of these members. Apply
+// refuses those which would make the client weaker without notice, and the application must look at the others which it
+// relies on, such as 'redirect_uris' and 'grant_types'. A setting which Apply does not know, such as the scopes of the
+// Config, stays that of the application.
+//
+// A secret may expire, see Registration.ClientSecretExpiresAt. The client must then be registered again, or be changed with
+// RFC 7592, which this package does not implement.
+//
+// A member which this package does not know is in ClientMetadata.Extra, and [ClientMetadata.Decode] reads the metadata into
+// a type of the application.
 //
 // # Contexts
 //

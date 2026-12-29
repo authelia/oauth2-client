@@ -201,14 +201,14 @@ func (c *Client) requestUserInfo(ctx context.Context, resolved *resolvedMetadata
 	}
 
 	if response.Status != http.StatusOK {
-		return nil, newUserInfoError(response, key != nil)
+		return nil, newBearerError(EndpointUserInfo, response, key != nil)
 	}
 
 	return response, nil
 }
 
-func newUserInfoError(response *httpResponse, dpop bool) *ServerError {
-	serverError := newServerError(EndpointUserInfo, response)
+func newBearerError(endpoint Endpoint, response *httpResponse, dpop bool) *ServerError {
+	serverError := newServerError(endpoint, response)
 
 	// OpenID Connect Core 1.0 Section 5.3.3: an error is read from the WWW-Authenticate header as for a Bearer token.
 	failed, ok := errorChallenge(response.Header, dpop)

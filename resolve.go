@@ -63,6 +63,8 @@ func (r *resolvedMetadata) endpoint(endpoint Endpoint) string {
 	case EndpointEndSession:
 		// As the authorization endpoint.
 		value = metadata.EndSessionEndpoint
+	case EndpointRegistration:
+		value = metadata.RegistrationEndpoint
 	case EndpointPAR:
 		value, alias = metadata.PushedAuthorizationRequestEndpoint, aliases.PushedAuthorizationRequestEndpoint
 	case EndpointToken:
@@ -458,6 +460,7 @@ func mergeMetadata(discovered, overrides Metadata) Metadata {
 	m.IntrospectionEndpoint = cmp.Or(o.IntrospectionEndpoint, m.IntrospectionEndpoint)
 	m.EndSessionEndpoint = cmp.Or(o.EndSessionEndpoint, m.EndSessionEndpoint)
 	m.CheckSessionIframe = cmp.Or(o.CheckSessionIframe, m.CheckSessionIframe)
+	m.RegistrationEndpoint = cmp.Or(o.RegistrationEndpoint, m.RegistrationEndpoint)
 
 	aliases, oa := &m.MTLSEndpointAliases, o.MTLSEndpointAliases
 	aliases.TokenEndpoint = cmp.Or(oa.TokenEndpoint, aliases.TokenEndpoint)

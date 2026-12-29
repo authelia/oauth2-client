@@ -42,7 +42,6 @@ const (
 const scopeOfflineAccess = "offline_access"
 
 const (
-	algNone    = "none"
 	algES256   = "ES256"
 	algES384   = "ES384"
 	algES512   = "ES512"
@@ -307,3 +306,5 @@ var errDevice = errors.New("the device is locked")
 var errSave = errors.New("the store is unavailable")
 
 const testDetailType = "payment"
+
+const testRegistrationPath = "/register"

@@ -34,6 +34,7 @@ import (
 	"authelia.com/provider/oauth2"
 	"authelia.com/provider/oauth2/compose"
 	"authelia.com/provider/oauth2/handler/openid"
+	"authelia.com/provider/oauth2/handler/rfc7591"
 	"authelia.com/provider/oauth2/storage"
 	"authelia.com/provider/oauth2/token/jwt"
 
@@ -301,6 +302,7 @@ func newProvider(t *testing.T, clients ...*registration) *testProvider {
 	for path, handler := range map[string]http.HandlerFunc{
 		pathToken:               p.token(t),
 		pathPAR:                 p.par(t),
+		pathRegister:            p.register(t),
 		pathUserInfo:            p.userInfo(t),
 		pathDeviceAuthorization: p.deviceAuthorization(t),
 		pathRevoke:              p.revoke(t),
@@ -324,6 +326,11 @@ func newProvider(t *testing.T, clients ...*registration) *testProvider {
 		RFC8628UserVerificationURL:  p.server.URL + pathDevice,
 		RFC8628TokenPollingInterval: time.Second,
 
+		RFC7591ClientRegistrationGlobalSecret: []byte(interop.RandomSecret(t)),
+		RFC7591ClientRegistrationStrategy:     &rfc7591.DefaultClientRegistrationStrategy{},
+		RFC7591ClientRegistrationScopes:       []string{registrationScope},
+		EndpointURLs:                          oauth2.EndpointURLs{Registration: p.server.URL + pathRegister},
+
 		DisableSpecialUseAddressGuard: true,
 	}
 
@@ -341,11 +348,14 @@ func newProvider(t *testing.T, clients ...*registration) *testProvider {
 	p.config.JWTStrategy = strategy
 	p.config.JWTSecuredAuthorizeResponseModeStrategy = strategy
 
+	core := compose.NewOAuth2HMACStrategy(p.config)
+	p.config.RFC7591ClientRegistrationEndpointAuthStrategy = rfc7591.NewDefaultEndpointAuthStrategy(p.config, p.store, core, core)
+
 	p.provider = compose.Compose(
 		p.config,
 		p.store,
 		&compose.CommonStrategy{
-			CoreStrategy:               compose.NewOAuth2HMACStrategy(p.config),
+			CoreStrategy:               core,
 			OpenIDConnectTokenStrategy: compose.NewOpenIDConnectStrategy(nil, strategy, p.config),
 			Strategy:                   strategy,
 		},
@@ -371,6 +381,7 @@ func newProvider(t *testing.T, clients ...*registration) *testProvider {
 		compose.DPoPDeviceAuthorizeFactory,
 		compose.DPoPTokenFactory,
 		compose.RFC8705Factory,
+		compose.RFC7591ClientRegistrationFactory,
 	)
 
 	return p
@@ -635,6 +646,30 @@ func (p *testProvider) par(t *testing.T) http.HandlerFunc {
 		}
 
 		p.provider.WritePushedAuthorizeResponse(ctx, rw, ar, response)
+	}
+}
+
+func (p *testProvider) register(t *testing.T) http.HandlerFunc {
+	return func(rw http.ResponseWriter, req *http.Request) {
+		ctx := oauth2.NewContext()
+
+		request, err := p.provider.NewRFC7591ClientRegistrationRequest(ctx, req)
+		if err != nil {
+			t.Logf("registration request failed: %+v", oauth2.ErrorToDebugRFC6749Error(err))
+			p.provider.WriteRFC7591ClientRegistrationError(ctx, rw, req, request, err)
+
+			return
+		}
+
+		response, err := p.provider.NewRFC7591ClientRegistrationResponse(ctx, request)
+		if err != nil {
+			t.Logf("registration response failed: %+v", oauth2.ErrorToDebugRFC6749Error(err))
+			p.provider.WriteRFC7591ClientRegistrationError(ctx, rw, req, request, err)
+
+			return
+		}
+
+		p.provider.WriteRFC7591ClientRegistrationResponse(ctx, rw, request, response)
 	}
 }
 

@@ -172,6 +172,7 @@ func TestMetadata(t *testing.T) {
 		{metadataDeviceAuthorizationEndpoint, func(m *Metadata, v string) { m.DeviceAuthorizationEndpoint = v }, func(m *Metadata) string { return m.DeviceAuthorizationEndpoint }},
 		{metadataRevocationEndpoint, func(m *Metadata, v string) { m.RevocationEndpoint = v }, func(m *Metadata) string { return m.RevocationEndpoint }},
 		{metadataIntrospectionEndpoint, func(m *Metadata, v string) { m.IntrospectionEndpoint = v }, func(m *Metadata) string { return m.IntrospectionEndpoint }},
+		{metadataRegistrationEndpoint, func(m *Metadata, v string) { m.RegistrationEndpoint = v }, func(m *Metadata) string { return m.RegistrationEndpoint }},
 	}
 
 	for _, endpoint := range testCases {

@@ -226,6 +226,54 @@ func Example_initiatedLogin() {
 
 // A server which has no ID Token, such as GitHub, with static metadata in place of discovery. The states are bound to
 // the browser as in Example_login.
+func Example_registration() {
+	// The application registers once, and stores the registration as it would a password.
+	register := func(ctx context.Context, store func(data []byte) error) error {
+		registration, err := oauth2.Register(ctx, oauth2.RegistrationConfig{Issuer: "https://auth.example.com"}, oauth2.ClientMetadata{
+			ClientName:               "My App",
+			RedirectURIs:             []string{"https://app.example.com/callback"},
+			GrantTypes:               []string{"authorization_code", "refresh_token"},
+			TokenEndpointAuthMethod:  "client_secret_basic",
+			IDTokenSignedResponseAlg: oauth2.SigningAlgES256,
+		}, oauth2.WithInitialAccessToken(os.Getenv("INITIAL_ACCESS_TOKEN")))
+		if err != nil {
+			return err
+		}
+
+		// The server may have registered something else, which matters for these.
+		for _, name := range registration.Replaced {
+			if name == "redirect_uris" || name == "grant_types" {
+				return fmt.Errorf("the server changed the %s", name)
+			}
+		}
+
+		data, err := json.Marshal(registration)
+		if err != nil {
+			return err
+		}
+
+		return store(data)
+	}
+
+	// Each start of the application uses what was stored.
+	newClient := func(data []byte) (*oauth2.Client, error) {
+		var registration oauth2.Registration
+
+		if err := json.Unmarshal(data, &registration); err != nil {
+			return nil, err
+		}
+
+		config, err := registration.Apply(oauth2.Config{Scopes: []string{oauth2.ScopeOpenID, "email"}})
+		if err != nil {
+			return nil, err
+		}
+
+		return oauth2.NewClient(config)
+	}
+
+	_, _ = register, newClient
+}
+
 func Example_oauth2() {
 	const redirectURI = "https://app.example.com/callback"
 

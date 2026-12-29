@@ -29,6 +29,17 @@ pages.
 
 `compose.yml` has the version of the suite, which is 5.3.6.
 
+## Dynamic client registration
+
+Each plan of OpenID Connect also runs with `Dynamic` before its name, such as `DynamicBasic`. The application then has no
+client, and each module registers one with `Register`.
+
+- The module for discovery, `discovery-openid-config`, registers none, as the suite ends it when the metadata is read.
+- In `idtoken-sig-none` the suite registers `none` as the algorithm of ID Tokens, which `Registration.Apply` refuses. The
+  application then continues with RS256, so that the ID Token without a signature is refused too.
+- `DynamicImplicit` and the like are not the certification plan for a dynamic RP, which also needs `request_uri` and
+  WebFinger. The library implements neither.
+
 ## FAPI
 
 These plans use the options `WithRequireFAPI1` and `WithRequireFAPI2`, for the plain profile with OpenID Connect. The
@@ -62,6 +73,11 @@ The application in the test sets these, as the suite does not do what they are a
   [Front-Channel Logout Section 2](https://openid.net/specs/openid-connect-frontchannel-1_0.html#RPLogout) says that
   `iss` and `sid` come together. The library answers it with 400, and the session of the application stays. The test
   expects that, and no setting changes it.
+- **The suite:** some of the client IDs which it registers have a space, which
+  [RFC 6749 Appendix A.1](https://datatracker.ietf.org/doc/html/rfc6749#appendix-A.1) allows. Its frame for the session
+  then always answers `changed`, although the session state after the last space of the message is right, see
+  [Session Management Section 3.1](https://openid.net/specs/openid-connect-session-1_0.html#RPiframe). The application
+  registers again when it gets such an ID in `session-management`.
 
 ## Results which are not "passed"
 
