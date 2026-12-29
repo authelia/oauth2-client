@@ -69,6 +69,7 @@ func TestConformance(t *testing.T) {
 		{name: "BackChannelLogoutBasic", have: "oidcc-client-back-channel-logout-rp-basic"},
 		{name: "BackChannelLogoutImplicit", have: "oidcc-client-back-channel-logout-rp-implicit"},
 		{name: "BackChannelLogoutHybrid", have: "oidcc-client-back-channel-logout-rp-hybrid"},
+		{name: "RequiredDynamic", have: planDynamic, variant: map[string]string{}},
 		{name: "FAPI1Advanced", have: planFAPI1, variant: fapi1Variant(methodPrivateKeyJWT, requestByValue, responsePlain)},
 		{name: "FAPI1AdvancedPushed", have: planFAPI1, variant: fapi1Variant(variantMTLS, requestPushed, responsePlain)},
 		{name: "FAPI1AdvancedJARM", have: planFAPI1, variant: fapi1Variant(methodPrivateKeyJWT, requestByValue, responseJARM)},
@@ -178,6 +179,14 @@ func (m conformanceModule) fapi2() bool {
 
 func (m conformanceModule) dynamic() bool {
 	return m.Variant[variantRegistration] == registrationDynamic
+}
+
+func (m conformanceModule) webFinger() bool {
+	return m.short() == moduleWebFingerAccount || m.short() == moduleWebFingerURL
+}
+
+func (m conformanceModule) byReference() bool {
+	return m.Variant[variantRequestType] == requestReference
 }
 
 func (m conformanceModule) encrypted() bool {
@@ -311,6 +320,12 @@ func (m conformanceModule) openIDOutcome() (conformanceOutcome, bool) {
 
 		moduleDiscovery:             {events: []string{eventResolved}},
 		moduleDiscoveryKeys:         {events: []string{eventResolved}},
+		moduleWebFingerAccount:      {events: []string{eventResolved}},
+		moduleWebFingerURL:          {events: []string{eventResolved}},
+		moduleRegistration:          {events: []string{eventRegistered}},
+		moduleUserInfoSigned:        {events: signedIn},
+		"request-uri-signed-rs256":  {events: signedIn},
+		moduleUnsignedRequest:       {events: signedIn},
 		"discovery-issuer-mismatch": {events: refused, err: rp.ErrIssuerMismatch},
 
 		"rp-init-logout":             {events: returned},
@@ -483,7 +498,7 @@ func (s *conformanceSuite) variant(tc conformanceCase) map[string]string {
 	variant := map[string]string{
 		variantAuth:         methodClientSecretBasic,
 		variantRegistration: registrationStatic,
-		"request_type":      "plain_http_request",
+		variantRequestType:  "plain_http_request",
 		paramResponseMode:   "default",
 		paramResponseType:   paramCode,
 	}
@@ -533,7 +548,7 @@ func (s *conformanceSuite) createPlan(t *testing.T, tc conformanceCase, host str
 	switch {
 	case tc.variant[variantProfile] != "":
 		s.configureFAPI(config, host)
-	case tc.variant[variantRegistration] == registrationDynamic:
+	case tc.have == planDynamic, tc.variant[variantRegistration] == registrationDynamic:
 		delete(config, "client")
 	}
 
@@ -726,10 +741,11 @@ type conformanceApplication struct {
 	api      string
 	sessions relyingparty.AppSessions
 
-	mu     sync.Mutex
-	states map[string]rp.State
-	events []string
-	err    error
+	mu      sync.Mutex
+	states  map[string]rp.State
+	objects map[string]string
+	events  []string
+	err     error
 }
 
 func (s *conformanceSuite) newApplication(t *testing.T, module conformanceModule) *conformanceApplication {
@@ -743,7 +759,7 @@ func (s *conformanceSuite) newApplication(t *testing.T, module conformanceModule
 
 	t.Cleanup(func() { _ = listener.Close() })
 
-	a := &conformanceApplication{listener: listener, host: "https://" + net.JoinHostPort(conformanceHost, port), module: module, states: map[string]rp.State{}}
+	a := &conformanceApplication{listener: listener, host: "https://" + net.JoinHostPort(conformanceHost, port), module: module, states: map[string]rp.State{}, objects: map[string]string{}}
 	a.issuer = conformanceURL + "/test/a/" + s.alias(a.host) + "/"
 
 	return a
@@ -762,23 +778,32 @@ func (s *conformanceSuite) start(t *testing.T, a *conformanceApplication) (start
 		AllowMissingIssuerParameter: true,
 	}
 
-	var opts []rp.ClientOption
+	var (
+		opts []rp.ClientOption
+		err  error
+	)
+
+	if module.byReference() {
+		config.RequestObjects, err = s.requestObjects(a)
+		require.NoError(t, err)
+	}
 
 	switch {
 	case module.fapi1() || module.fapi2():
 		config, opts = s.fapiConfig(t, a.issuer, module)
+	case module.webFinger():
+		config.Issuer, err = a.discoverIssuer(t)
+		require.NoError(t, err)
 	// The suite ends the discovery module when its metadata is read, so nothing can be registered in it.
 	case module.dynamic() && module.short() != moduleDiscovery:
 		config.ClientID, config.Auth = "", nil
 
-		if config, started = a.register(t, config); !started {
+		if config, started = s.register(t, a, config); !started {
 			return false
 		}
 	}
 
 	a.http, a.keys = config.HTTPClient, config.DPoP
-
-	var err error
 
 	a.client, err = rp.NewClient(config, opts...)
 	require.NoError(t, err)
@@ -794,17 +819,62 @@ func (s *conformanceSuite) start(t *testing.T, a *conformanceApplication) (start
 	return true
 }
 
-func (a *conformanceApplication) register(t *testing.T, config rp.Config) (rp.Config, bool) {
+func (s *conformanceSuite) requestObjects(a *conformanceApplication) (*rp.RequestObjects, error) {
+	reference := rp.WithRequestReference(func(_ context.Context, object string, _ time.Time) (string, error) {
+		id := rand.Text()
+
+		a.mu.Lock()
+		defer a.mu.Unlock()
+
+		a.objects[id] = object
+
+		return a.host + pathRequests + id, nil
+	})
+
+	if a.module.short() == moduleUnsignedRequest {
+		return rp.NewUnsignedRequestObjects(reference)
+	}
+
+	return rp.NewRequestObjects(s.fapi.client, rp.SigningAlgRS256, keySigning, reference)
+}
+
+func (a *conformanceApplication) discoverIssuer(t *testing.T) (string, error) {
 	t.Helper()
 
-	server := rp.RegistrationConfig{Issuer: a.issuer, HTTPClient: config.HTTPClient}
-	registration, err := rp.Register(t.Context(), server, a.metadata())
+	host := strings.TrimPrefix(conformanceURL, "https://")
+	alias := strings.TrimSuffix(strings.TrimPrefix(a.issuer, conformanceURL+"/test/a/"), "/")
+	identifier := "acct:" + alias + "." + a.module.TestModule + "@" + host
+
+	if a.module.short() == moduleWebFingerURL {
+		identifier = host + "/" + alias + "/" + a.module.TestModule
+	}
+
+	return rp.DiscoverIssuer(t.Context(), rp.IssuerDiscoveryConfig{FetchClient: newConformanceClient()}, identifier)
+}
+
+func (s *conformanceSuite) register(t *testing.T, a *conformanceApplication, config rp.Config) (rp.Config, bool) {
+	t.Helper()
+
+	metadata := a.metadata()
+
+	if a.module.byReference() {
+		metadata.RequestURIs = []string{a.host + pathRequests}
+		metadata.RequestObjectSigningAlg = rp.SigningAlgRS256
+		metadata.JWKS = interop.KeySet(interop.Key(s.fapi.client.Public(), keySigning, string(rp.SigningAlgRS256), "sig"))
+	}
+
+	if a.module.short() == moduleUnsignedRequest {
+		metadata.RequestObjectSigningAlg = "none"
+	}
+
+	server := rp.RegistrationConfig{Issuer: a.issuer, HTTPClient: config.HTTPClient, AllowUnsignedRequestObjects: a.module.short() == moduleUnsignedRequest}
+	registration, err := rp.Register(t.Context(), server, metadata)
 
 	// The suite cannot check the session of a client whose ID has a space.
 	for err == nil && a.module.short() == moduleSessionManagement && strings.Contains(registration.ClientID, " ") {
 		t.Logf("registering again, as the client ID %q has a space", registration.ClientID)
 
-		registration, err = rp.Register(t.Context(), server, a.metadata())
+		registration, err = rp.Register(t.Context(), server, metadata)
 	}
 
 	if err != nil {
@@ -827,6 +897,13 @@ func (a *conformanceApplication) register(t *testing.T, config rp.Config) (rp.Co
 	config, err = registration.Apply(config)
 	require.NoError(t, err)
 
+	// The suite ends this module when the client has registered.
+	if a.module.short() == moduleRegistration {
+		a.record(eventRegistered, nil)
+
+		return config, false
+	}
+
 	return config, true
 }
 
@@ -848,6 +925,10 @@ func (a *conformanceApplication) metadata() rp.ClientMetadata {
 
 	if strings.HasPrefix(a.module.short(), "refresh-token") {
 		metadata.GrantTypes = append(metadata.GrantTypes, "refresh_token")
+	}
+
+	if a.module.short() == moduleUserInfoSigned {
+		metadata.UserInfoSignedResponseAlg = rp.SigningAlgRS256
 	}
 
 	if strings.Contains(a.module.short(), "frontchannel") {
@@ -925,6 +1006,15 @@ func (a *conformanceApplication) handler() http.Handler {
 		_, _ = io.WriteString(w, pageReportSession)
 	})
 	mux.HandleFunc("POST "+pathSession, func(_ http.ResponseWriter, r *http.Request) { a.record(r.URL.RawQuery, nil) })
+	mux.HandleFunc("GET "+pathRequests+"{id}", func(w http.ResponseWriter, r *http.Request) {
+		a.mu.Lock()
+		object := a.objects[r.PathValue("id")]
+		a.mu.Unlock()
+
+		w.Header().Set(headerContentType, "application/oauth-authz-req+jwt")
+
+		_, _ = io.WriteString(w, object)
+	})
 	mux.HandleFunc("GET "+pathLeave, func(w http.ResponseWriter, _ *http.Request) { writePage(w, pageLeave) })
 	mux.HandleFunc("GET "+pathAgain, func(w http.ResponseWriter, _ *http.Request) { writePage(w, pageAgain) })
 	mux.Handle("POST "+pathLogout, relyingparty.SignOut(clients, &a.sessions, a.host+pathLoggedOut))
@@ -963,7 +1053,7 @@ func (a *conformanceApplication) handler() http.Handler {
 
 func (a *conformanceApplication) login(w http.ResponseWriter, r *http.Request) {
 	switch a.module.short() {
-	case moduleDiscovery:
+	case moduleDiscovery, moduleWebFingerAccount, moduleWebFingerURL:
 		_, err := a.client.Resolve(r.Context())
 		a.recordEither(eventResolved, eventRefused, err)
 

@@ -37,8 +37,10 @@ client, and each module registers one with `Register`.
 - The module for discovery, `discovery-openid-config`, registers none, as the suite ends it when the metadata is read.
 - In `idtoken-sig-none` the suite registers `none` as the algorithm of ID Tokens, which `Registration.Apply` refuses. The
   application then continues with RS256, so that the ID Token without a signature is refused too.
-- `DynamicImplicit` and the like are not the certification plan for a dynamic RP, which also needs `request_uri` and
-  WebFinger. The library implements neither.
+
+`RequiredDynamic` is the certification plan for a dynamic RP. Each of its requests has a `request_uri`, at which the
+application serves the request object. It also finds the issuer with WebFinger, and sends a request object without a
+signature, which `NewUnsignedRequestObjects` is for. The other plans are the ordinary ones with a registered client.
 
 ## FAPI
 
