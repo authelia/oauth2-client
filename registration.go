@@ -86,7 +86,9 @@ type Registration struct {
 	// Replaced are the sorted names of the members of the request which the server registered with another value, such as
 	// 'token_endpoint_auth_method'. It also has a request for one of these which the server left out or turned off:
 	// 'tls_client_certificate_bound_access_tokens', 'dpop_bound_access_tokens', 'require_pushed_authorization_requests' and
-	// 'require_signed_request_object'.
+	// 'require_signed_request_object'. The same is so for 'token_endpoint_auth_method' and for the signing algorithm and
+	// the encryption of a response, unless what was requested is the default of the specification for a member which is absent,
+	// such as 'client_secret_basic', and 'RS256' for ID Tokens.
 	//
 	// [Registration.Apply] refuses those which weaken the client. An application which accepts one removes its name.
 	Replaced []string `json:"replaced,omitempty"`
@@ -351,7 +353,8 @@ func replacedMetadata(request []byte, registered map[string]any) (replaced []str
 
 		switch {
 		case actual == nil:
-			if slices.Contains(clientMetadataProtections, name) {
+			// RFC 7591 Section 3.2.1: the server must return all which it registered.
+			if isWeakenedWithout(name, value) {
 				replaced = append(replaced, name)
 			}
 		case !sameMetadata(name, value, actual):
@@ -362,6 +365,12 @@ func replacedMetadata(request []byte, registered map[string]any) (replaced []str
 	slices.Sort(replaced)
 
 	return replaced, nil
+}
+
+func isWeakenedWithout(name string, requested any) bool {
+	absent, ok := clientMetadataDefaults[name]
+
+	return ok && requested != absent || slices.Contains(clientMetadataProtections, name)
 }
 
 func sameMetadata(name string, requested, registered any) bool {

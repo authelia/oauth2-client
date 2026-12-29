@@ -293,6 +293,26 @@ var clientMetadataProtections = []string{
 	clientMetadataDPoPBoundTokens, metadataRequirePushedAuthorizationRequests, metadataRequireSignedRequestObject, clientMetadataTLSBoundTokens,
 }
 
+var clientMetadataDefaults = map[string]string{
+	// OpenID Connect Dynamic Client Registration 1.0 Section 2, JARM Section 3, RFC 9701 Section 6: what each is when it is absent,
+	// where empty is no encryption. The 'RS256' of an introspection response is not used, as a server which does not know the
+	// member answers with plain JSON.
+	clientMetadataAuthMethod:                 methodClientSecretBasic,
+	clientMetadataIDTokenSigningAlg:          string(SigningAlgRS256),
+	clientMetadataAuthorizationSigningAlg:    string(SigningAlgRS256),
+	clientMetadataUserInfoSigningAlg:         algNone,
+	clientMetadataIntrospectionSigningAlg:    algNone,
+	clientMetadataIDTokenEncryptionAlg:       "",
+	clientMetadataAuthorizationEncryptionAlg: "",
+	clientMetadataUserInfoEncryptionAlg:      "",
+	clientMetadataIntrospectionEncryptionAlg: "",
+
+	encryptionEncName(clientMetadataIDTokenEncryptionAlg):       string(defaultContentEncryption),
+	encryptionEncName(clientMetadataAuthorizationEncryptionAlg): string(defaultContentEncryption),
+	encryptionEncName(clientMetadataUserInfoEncryptionAlg):      string(defaultContentEncryption),
+	encryptionEncName(clientMetadataIntrospectionEncryptionAlg): string(defaultContentEncryption),
+}
+
 var registrationMembers = []string{
 	paramClientID, paramClientSecret, paramClientIDIssuedAt, paramClientSecretExpiresAt, paramRegistrationAccessToken, paramRegistrationClientURI,
 }

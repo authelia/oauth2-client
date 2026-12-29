@@ -227,7 +227,23 @@ func TestRegisterReplaced(t *testing.T) {
 		expected []string
 	}{
 		{name: "ShouldHaveNothingWhichIsTheSame", have: ClientMetadata{Scope: "openid email", GrantTypes: []string{"a", "b"}}, response: `"scope":"email openid","grant_types":["b","a"]`},
-		{name: "ShouldHaveNothingWhichTheServerDidNotSend", have: ClientMetadata{ClientName: "a", IDTokenSignedResponseAlg: SigningAlgES256}},
+		{name: "ShouldHaveNothingWhichTheServerDidNotSend", have: ClientMetadata{ClientName: "a", GrantTypes: []string{"a"}}},
+		{name: "ShouldHaveNothingWhichIsTheDefaultWhenAbsent", have: ClientMetadata{
+			IDTokenSignedResponseAlg: SigningAlgRS256, AuthorizationSignedResponseAlg: SigningAlgRS256,
+			IDTokenEncryptedResponseAlg: KeyManagementAlgRSAOAEP, IDTokenEncryptedResponseEnc: ContentEncryptionAlgA128CBCHS256,
+		}, response: `"id_token_encrypted_response_alg":"RSA-OAEP"`},
+		{name: "ShouldHaveNothingWithTheDefaultMethodWhichIsAbsent", have: ClientMetadata{TokenEndpointAuthMethod: methodClientSecretBasic}},
+		{name: "ShouldHaveAMethodWhichIsAbsent", have: ClientMetadata{TokenEndpointAuthMethod: methodClientSecretJWT}, expected: []string{"token_endpoint_auth_method"}},
+		{name: "ShouldHaveEverySigningAlgorithmWhichIsAbsent", have: ClientMetadata{
+			IDTokenSignedResponseAlg: SigningAlgES256, AuthorizationSignedResponseAlg: SigningAlgES256, UserInfoSignedResponseAlg: SigningAlgRS256, IntrospectionSignedResponseAlg: SigningAlgRS256,
+		}, expected: []string{"authorization_signed_response_alg", "id_token_signed_response_alg", "introspection_signed_response_alg", "userinfo_signed_response_alg"}},
+		{name: "ShouldHaveEveryEncryptionWhichIsAbsent", have: ClientMetadata{
+			IDTokenEncryptedResponseAlg: KeyManagementAlgRSAOAEP, AuthorizationEncryptedResponseAlg: KeyManagementAlgRSAOAEP,
+			UserInfoEncryptedResponseAlg: KeyManagementAlgRSAOAEP, IntrospectionEncryptedResponseAlg: KeyManagementAlgRSAOAEP,
+		}, expected: []string{"authorization_encrypted_response_alg", "id_token_encrypted_response_alg", "introspection_encrypted_response_alg", "userinfo_encrypted_response_alg"}},
+		{name: "ShouldHaveAContentEncryptionWhichIsAbsent", have: ClientMetadata{
+			IDTokenEncryptedResponseAlg: KeyManagementAlgRSAOAEP, IDTokenEncryptedResponseEnc: ContentEncryptionAlgA256GCM,
+		}, response: `"id_token_encrypted_response_alg":"RSA-OAEP"`, expected: []string{"id_token_encrypted_response_enc"}},
 		{name: "ShouldHaveNothingWhichWasNotRequested", response: `"id_token_signed_response_alg":"RS256"`},
 		{name: "ShouldHaveAnotherAlgorithm", have: ClientMetadata{IDTokenSignedResponseAlg: SigningAlgES256}, response: `"id_token_signed_response_alg":"RS256"`, expected: []string{"id_token_signed_response_alg"}},
 		{name: "ShouldHaveAShorterList", have: ClientMetadata{GrantTypes: []string{"a", "b"}}, response: `"grant_types":["a"]`, expected: []string{"grant_types"}},
@@ -377,6 +393,10 @@ func TestRegistrationApply(t *testing.T) {
 		{name: "ShouldRefuseAConfiguredAlgorithmWhichWasRemoved", replaced: []string{"userinfo_signed_response_alg"}, config: Config{UserInfoSigningAlg: SigningAlgRS256}, err: "userinfo_signed_response_alg"},
 		{name: "ShouldRefuseAnEncryptionWhichWasRemoved", replaced: []string{"id_token_encrypted_response_alg"}, err: "id_token_encrypted_response_alg"},
 		{name: "ShouldRefuseAKeyAlgorithmBesideTheMAC", have: ClientMetadata{IDTokenSignedResponseAlg: SigningAlgRS256}, config: Config{IDTokenMAC: mac}, err: "Config.IDTokenMAC"},
+		{name: "ShouldKeepTheMethodOfTheCallerWhenItIsAbsent", replaced: []string{"token_endpoint_auth_method"}, config: Config{Auth: private}, expected: func(t *testing.T, c Config) {
+			assert.Same(t, private, c.Auth)
+		}},
+		{name: "ShouldRefuseAMethodWhichIsAbsent", replaced: []string{"token_endpoint_auth_method"}, err: "token_endpoint_auth_method"},
 		{name: "ShouldRefuseAReplacedMethod", have: ClientMetadata{TokenEndpointAuthMethod: methodClientSecretBasic}, replaced: []string{"token_endpoint_auth_method"}, err: "Registration.Replaced"},
 		{name: "ShouldRefuseAnotherIDTokenAlgorithm", have: ClientMetadata{IDTokenSignedResponseAlg: SigningAlgRS256}, config: Config{IDTokenSigningAlg: SigningAlgPS256}, err: "Config.IDTokenSigningAlg"},
 		{name: "ShouldRefuseAReplacedAlgorithm", have: ClientMetadata{IDTokenSignedResponseAlg: SigningAlgRS256}, replaced: []string{"id_token_signed_response_alg"}, err: "Registration.Replaced"},

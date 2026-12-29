@@ -86,6 +86,32 @@ func TestRegistration(t *testing.T) {
 	}
 }
 
+func TestRegistrationShouldHaveEveryAlgorithm(t *testing.T) {
+	interop.SkipShort(t)
+
+	const alg, enc = rp.KeyManagementAlgECDHESA256KW, rp.ContentEncryptionAlgA256GCM
+
+	p, token := newRegistrationProvider(t)
+
+	registration, err := rp.Register(t.Context(), registrationConfig(p), rp.ClientMetadata{
+		RedirectURIs:             []string{redirectURI},
+		JWKS:                     interop.KeySet(interop.Key(newECKey(t).Public(), "encryption", string(alg), "enc")),
+		IDTokenSignedResponseAlg: rp.SigningAlgRS256, IDTokenEncryptedResponseAlg: alg, IDTokenEncryptedResponseEnc: enc,
+		AuthorizationSignedResponseAlg: rp.SigningAlgRS256, AuthorizationEncryptedResponseAlg: alg, AuthorizationEncryptedResponseEnc: enc,
+		UserInfoSignedResponseAlg: rp.SigningAlgRS256, UserInfoEncryptedResponseAlg: alg, UserInfoEncryptedResponseEnc: enc,
+		IntrospectionSignedResponseAlg: rp.SigningAlgRS256, IntrospectionEncryptedResponseAlg: alg, IntrospectionEncryptedResponseEnc: enc,
+	}, rp.WithInitialAccessToken(token))
+	require.NoError(t, err)
+	assert.Empty(t, registration.Replaced)
+
+	config, err := registration.Apply(rp.Config{})
+	require.NoError(t, err)
+
+	encryption := rp.Encryption{Alg: alg, Enc: enc}
+	assert.Equal(t, []rp.Encryption{encryption, encryption, encryption, encryption}, []rp.Encryption{config.IDTokenEncryption, config.AuthorizationEncryption, config.UserInfoEncryption, config.IntrospectionEncryption})
+	assert.Equal(t, []rp.SigningAlg{rp.SigningAlgRS256, rp.SigningAlgRS256, rp.SigningAlgRS256, rp.SigningAlgRS256}, []rp.SigningAlg{config.IDTokenSigningAlg, config.AuthorizationSigningAlg, config.UserInfoSigningAlg, config.IntrospectionSigningAlg})
+}
+
 func TestRegistrationShouldReturnTheErrorOfTheServer(t *testing.T) {
 	interop.SkipShort(t)
 
