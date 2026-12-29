@@ -9,7 +9,7 @@ go 1.27.0
 toolchain go1.27.5
 
 require (
-	authelia.com/provider/jose v0.3.0
+	authelia.com/provider/jose v0.4.0
 	github.com/stretchr/testify v1.12.1
 	github.com/tinylib/msgp v1.6.5
 )
