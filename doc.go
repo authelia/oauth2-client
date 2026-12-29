@@ -700,6 +700,20 @@
 //
 //	err := metadata.Decode(&document)
 //
+// # Finding the issuer of an end user
+//
+// [DiscoverIssuer] asks the host of an identifier which the end user typed for the issuer. Most applications have a fixed
+// list of issuers and do not need it. One which uses it must:
+//
+//   - only accept the issuers which it knows, or treat each one as a stranger: whoever runs the host chooses the issuer,
+//     which can then name any end user. An account is that of the issuer and the 'sub' claim together, and never that of
+//     the identifier or of an email address.
+//   - give it a client which refuses private addresses, see "Private addresses", as the end user chooses the host. The
+//     client of the login needs that too when the issuer is not one which it knows.
+//   - protect the form against cross-site request forgery, and limit how often it can be sent.
+//
+// The application then needs a client at that issuer, which it has or gets with [Register].
+//
 // # Registering a client
 //
 // [Register] registers a client with a server which supports RFC 7591 or OpenID Connect Dynamic Client Registration 1.0, and
