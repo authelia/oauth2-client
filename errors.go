@@ -19,7 +19,10 @@ var (
 	// ErrOptionInvalid is returned when an option is invalid or cannot be used with the request.
 	ErrOptionInvalid = errors.New("the option is invalid")
 
-	// ErrDiscoveryFailed is returned when the authorization server metadata cannot be discovered.
+	// ErrIdentifierInvalid is returned by [DiscoverIssuer] when what the end user typed is not an identifier.
+	ErrIdentifierInvalid = errors.New("the identifier is invalid")
+
+	// ErrDiscoveryFailed is returned when the authorization server metadata, or an issuer, cannot be discovered.
 	ErrDiscoveryFailed = errors.New("the discovery of the authorization server metadata failed")
 
 	// ErrMetadataUnsupported is returned when the authorization server metadata does not support what is required.
@@ -169,6 +172,9 @@ type Endpoint string
 const (
 	// EndpointDiscovery is the metadata discovery endpoint.
 	EndpointDiscovery Endpoint = "discovery"
+
+	// EndpointWebFinger is the WebFinger endpoint of a host which end users type.
+	EndpointWebFinger Endpoint = "webfinger"
 
 	// EndpointJWKS is the JSON Web Key Set endpoint.
 	EndpointJWKS Endpoint = "jwks"

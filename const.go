@@ -381,6 +381,7 @@ const (
 const (
 	contentTypeForm = "application/x-www-form-urlencoded"
 	contentTypeJSON = "application/json"
+	contentTypeJRD  = "application/jrd+json"
 	contentTypeJWKS = "application/jwk-set+json"
 	contentTypeJWT  = "application/jwt"
 	contentTypeText = "text/plain"
@@ -425,6 +426,14 @@ const (
 const (
 	wellKnownOAuth2 = "/.well-known/oauth-authorization-server"
 	wellKnownOpenID = "/.well-known/openid-configuration"
+
+	wellKnownWebFinger = "/.well-known/webfinger"
+
+	relIssuer = "http://openid.net/specs/connect/1.0/issuer"
+
+	paramRel = "rel"
+
+	schemeAccount = "acct"
 )
 
 const (
