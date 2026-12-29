@@ -11,10 +11,17 @@ import (
 	"strings"
 )
 
-// WithRequireFAPI1 sets [Config.RequireFAPI1].
-func WithRequireFAPI1() ClientOption {
+// WithRequireFAPI1Baseline sets [Config.RequireFAPI1Baseline].
+func WithRequireFAPI1Baseline() ClientOption {
 	return func(config *Config) {
-		config.RequireFAPI1 = true
+		config.RequireFAPI1Baseline = true
+	}
+}
+
+// WithRequireFAPI1Advanced sets [Config.RequireFAPI1Advanced].
+func WithRequireFAPI1Advanced() ClientOption {
+	return func(config *Config) {
+		config.RequireFAPI1Advanced = true
 	}
 }
 
@@ -31,8 +38,14 @@ type fapiRequirement struct {
 }
 
 func validateFAPI(config Config) error {
-	if config.RequireFAPI1 {
-		if err := unmetFAPI("FAPI 1.0 Part 2: Advanced", fapi1Requirements(config)); err != nil {
+	if config.RequireFAPI1Advanced {
+		if err := unmetFAPI("FAPI 1.0 Part 2: Advanced", fapi1AdvancedRequirements(config)); err != nil {
+			return err
+		}
+	}
+
+	if config.RequireFAPI1Baseline {
+		if err := unmetFAPI("FAPI 1.0 Part 1: Baseline", fapi1BaselineRequirements(config)); err != nil {
 			return err
 		}
 	}
@@ -60,16 +73,28 @@ func unmetFAPI(profile string, requirements []fapiRequirement) error {
 	return nil
 }
 
-func fapi1Requirements(config Config) []fapiRequirement {
-	return []fapiRequirement{
-		{hasFAPIMethods(config.Auth), "Config.Auth must be private_key_jwt or mutual TLS (Part 2 Section 5.2.2)"},
+func fapi1BaselineRequirements(config Config) []fapiRequirement {
+	return append([]fapiRequirement{
+		{hasMethodsOf(config.Auth, fapi1BaselineAuthMethods),
+			"Config.Auth must be private_key_jwt, client_secret_jwt, mutual TLS or that of a public client (Part 1 Section 5.2.2)"},
+	}, fapi1Requirements(config)...)
+}
+
+func fapi1AdvancedRequirements(config Config) []fapiRequirement {
+	return append([]fapiRequirement{
+		{hasMethodsOf(config.Auth, fapiAuthMethods), "Config.Auth must be private_key_jwt or mutual TLS (Part 2 Section 5.2.2)"},
 		{config.MutualTLS, "Config.MutualTLS must bind the tokens (Part 2 Section 5.2.3)"},
 		{config.RequestObjects.signed(), "Config.RequestObjects must sign the requests (Part 2 Section 5.2.3)"},
+		{!slices.ContainsFunc(configuredSigningAlgs(config), isNotFAPI1AdvancedAlg), "every signing algorithm must be PS256 or ES256 (Part 2 Section 8.6)"},
+	}, fapi1Requirements(config)...)
+}
+
+func fapi1Requirements(config Config) []fapiRequirement {
+	return []fapiRequirement{
 		{usesDiscoveredURLs(config), "the URLs must be those of the discovered metadata, not of Config.Metadata (Part 1 Section 5.2.3)"},
 		{!config.SharedRedirectURI, "Config.SharedRedirectURI must not be set (Part 1 Section 5.2.3)"},
 		{!config.DisableNonce, "Config.DisableNonce must not be set (Part 1 Section 5.2.3)"},
 		{!config.AllowInsecureRedirectURI, "Config.AllowInsecureRedirectURI must not be set (Part 1 Section 5.2.2)"},
-		{!slices.ContainsFunc(configuredSigningAlgs(config), isNotFAPI1Alg), "every signing algorithm must be PS256 or ES256 (Part 2 Section 8.6)"},
 	}
 }
 
@@ -104,18 +129,21 @@ func (c *Client) checkFAPIRequest(redirectURI string, options *authorizeOptions)
 }
 
 func (c *Client) checkFAPI1Request(redirectURI string, options *authorizeOptions) error {
-	if !c.config.RequireFAPI1 {
+	if !c.config.RequireFAPI1Baseline && !c.config.RequireFAPI1Advanced {
 		return nil
 	}
 
-	signed := flows[options.responseType].codeOnly() && options.responseMode == ResponseModeJWT
+	flow := flows[options.responseType]
+	signed := flow.codeOnly() && options.responseMode == ResponseModeJWT
 
 	switch {
-	case options.responseType != string(HybridCodeIDToken) && !signed:
-		return fmt.Errorf("%w: Config.RequireFAPI1 needs WithHybridFlow with HybridCodeIDToken, or the authorization code flow with the %s response mode (Part 2 Section 5.2.2)",
+	case c.config.RequireFAPI1Advanced && options.responseType != string(HybridCodeIDToken) && !signed:
+		return fmt.Errorf("%w: Config.RequireFAPI1Advanced needs WithHybridFlow with HybridCodeIDToken, or the authorization code flow with the %s response mode (Part 2 Section 5.2.2)",
 			ErrOptionInvalid, ResponseModeJWT)
+	case !flow.code:
+		return fmt.Errorf("%w: Config.RequireFAPI1Baseline needs a flow with a code, as only that has PKCE (Part 1 Section 5.2.2)", ErrOptionInvalid)
 	case !c.isFAPI1Redirect(redirectURI):
-		return fmt.Errorf("%w: Config.RequireFAPI1 needs a redirect uri with the https scheme (Part 1 Section 5.2.2)", ErrOptionInvalid)
+		return fmt.Errorf("%w: Config.RequireFAPI1Baseline and Config.RequireFAPI1Advanced need a redirect uri with the https scheme (Part 1 Section 5.2.2)", ErrOptionInvalid)
 	default:
 		return nil
 	}
@@ -129,8 +157,10 @@ func (c *Client) isFAPI1Redirect(redirectURI string) bool {
 
 func (c *Client) checkFAPIPassword() error {
 	switch {
-	case c.config.RequireFAPI1:
-		return fmt.Errorf("%w: Config.RequireFAPI1 does not allow the password grant (Part 2 Section 5.2.2)", ErrOptionInvalid)
+	case c.config.RequireFAPI1Advanced:
+		return fmt.Errorf("%w: Config.RequireFAPI1Advanced does not allow the password grant (Part 2 Section 5.2.2)", ErrOptionInvalid)
+	case c.config.RequireFAPI1Baseline:
+		return fmt.Errorf("%w: Config.RequireFAPI1Baseline does not allow the password grant (Part 1 Section 5.2.2)", ErrOptionInvalid)
 	case c.config.RequireFAPI2:
 		return fmt.Errorf("%w: Config.RequireFAPI2 does not allow the password grant (Section 5.3.2.1)", ErrOptionInvalid)
 	default:
@@ -140,8 +170,8 @@ func (c *Client) checkFAPIPassword() error {
 
 func (c *Client) checkFAPIKey(key *DPoPKey) error {
 	switch {
-	case c.config.RequireFAPI1 && isNotFAPI1Alg(key.material.alg):
-		return fmt.Errorf("%w: Config.RequireFAPI1 does not allow the signing algorithm of the dpop key (Part 2 Section 8.6)", ErrConfigInvalid)
+	case c.config.RequireFAPI1Advanced && isNotFAPI1AdvancedAlg(key.material.alg):
+		return fmt.Errorf("%w: Config.RequireFAPI1Advanced does not allow the signing algorithm of the dpop key (Part 2 Section 8.6)", ErrConfigInvalid)
 	case c.config.RequireFAPI2 && isNotFAPIAlg(key.material.alg):
 		return fmt.Errorf("%w: Config.RequireFAPI2 does not allow the signing algorithm of the dpop key (Section 5.4.1)", ErrConfigInvalid)
 	default:
@@ -154,13 +184,13 @@ func isFAPIAuth(auth ClientAuth) bool {
 		return false
 	}
 
-	return hasFAPIMethods(auth)
+	return hasMethodsOf(auth, fapiAuthMethods)
 }
 
-func hasFAPIMethods(auth ClientAuth) bool {
+func hasMethodsOf(auth ClientAuth, allowed []string) bool {
 	methods := auth.Methods()
 
-	return len(methods) > 0 && !slices.ContainsFunc(methods, func(method string) bool { return !slices.Contains(fapiAuthMethods, method) })
+	return len(methods) > 0 && !slices.ContainsFunc(methods, func(method string) bool { return !slices.Contains(allowed, method) })
 }
 
 func usesDiscoveredURLs(config Config) bool {
@@ -194,6 +224,6 @@ func isNotFAPIAlg(alg SigningAlg) bool {
 	return !slices.Contains(fapiSigningAlgs, alg)
 }
 
-func isNotFAPI1Alg(alg SigningAlg) bool {
-	return !slices.Contains(fapi1SigningAlgs, alg)
+func isNotFAPI1AdvancedAlg(alg SigningAlg) bool {
+	return !slices.Contains(fapi1AdvancedSigningAlgs, alg)
 }

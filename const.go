@@ -590,9 +590,13 @@ var supportedSigningAlgs = []SigningAlg{
 	SigningAlgMLDSA44, SigningAlgMLDSA65, SigningAlgMLDSA87,
 }
 
-var fapi1SigningAlgs = []SigningAlg{SigningAlgPS256, SigningAlgES256}
+var fapi1AdvancedSigningAlgs = []SigningAlg{SigningAlgPS256, SigningAlgES256}
 
 var fapiSigningAlgs = []SigningAlg{SigningAlgPS256, SigningAlgES256, SigningAlgEdDSA, SigningAlgEd25519}
+
+var fapi1BaselineAuthMethods = []string{
+	methodPrivateKeyJWT, methodClientSecretJWT, methodTLSClientAuth, methodSelfSignedTLSClientAuth, methodNone,
+}
 
 var fapiAuthMethods = []string{methodPrivateKeyJWT, methodTLSClientAuth, methodSelfSignedTLSClientAuth}
 

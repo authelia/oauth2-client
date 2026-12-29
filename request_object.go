@@ -119,8 +119,8 @@ func NewRequestObjects(key any, alg SigningAlg, kid string, opts ...RequestObjec
 
 // NewUnsignedRequestObjects returns [RequestObjects] which do not sign, with the algorithm 'none' of OpenID Connect Core 1.0
 // Section 6.1, for a server which only takes some parameters in a request object, or for [WithRequestReference]. RFC 9101
-// does not permit these. [WithRequestEncryption] is [ErrConfigInvalid] with it, as is the use with [Config.RequireFAPI1] or
-// [Config.RequireFAPI2].
+// does not permit these. [WithRequestEncryption] is [ErrConfigInvalid] with it, as is the use with
+// [Config.RequireFAPI1Advanced] or [Config.RequireFAPI2].
 //
 // Warning: such an object protects nothing. Whoever can change the request can change the object, and the server cannot know
 // that it is from the client.
@@ -218,7 +218,7 @@ func (c *Client) requestObjectParameters(ctx context.Context, state State, param
 	// OpenID Connect Core Section 6.1 requires these outside too, with the same values. RFC 9126 Section 3 permits nothing
 	// else beside a pushed object.
 	// FAPI 1.0 Part 2: Advanced Section 5.2.3: these are sent outside too, unless the request is pushed.
-	if !pushed && (c.config.RequireFAPI1 || slices.Contains(state.Scopes, ScopeOpenID)) {
+	if !pushed && (c.config.RequireFAPI1Advanced || slices.Contains(state.Scopes, ScopeOpenID)) {
 		outer[paramResponseType] = parameters[paramResponseType]
 		outer[paramScope] = parameters[paramScope]
 	}

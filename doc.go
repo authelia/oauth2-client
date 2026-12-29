@@ -573,26 +573,36 @@
 //
 // # FAPI 1.0
 //
-// A client which must follow FAPI 1.0 Part 2: Advanced, and what it has of Part 1: Baseline, needs these settings. With
-// [Config.RequireFAPI1], which [WithRequireFAPI1] sets, one which is missing is refused.
+// FAPI 1.0 has two profiles, and each has its own setting. A client which must follow Part 1: Baseline needs these. With
+// [Config.RequireFAPI1Baseline], which [WithRequireFAPI1Baseline] sets, one which is missing is refused.
+//
+//   - Config.Auth is [PrivateKeyJWT], [ClientSecretJWT], [TLSClientAuth] or [SelfSignedTLSClientAuth], or [NoClientSecret]
+//     for a public client (Part 1 Section 5.2.2). [Client.Password] is not used.
+//   - The flow has a code, so [WithImplicitFlow] is not used. PKCE with 'S256' is always used with a code (Part 1 Section
+//     5.2.2).
+//   - The redirect URI uses 'https' (Part 1 Section 5.2.2), and is not that of another server, so Config.SharedRedirectURI
+//     is not set (Part 1 Section 5.2.3). Config.AllowInsecureLoopback also permits a loopback host with 'http', for tests.
+//   - The metadata is that of the discovery document, and Config.DisableNonce is not set (Part 1 Section 5.2.3). Both are
+//     required without the 'openid' scope too.
+//
+// A client which must follow Part 2: Advanced needs all of that, and these, some of which are stricter. With
+// [Config.RequireFAPI1Advanced], which [WithRequireFAPI1Advanced] sets, one which is missing is refused, so
+// Config.RequireFAPI1Baseline is not needed too.
 //
 //   - Config.Auth is [PrivateKeyJWT], [TLSClientAuth] or [SelfSignedTLSClientAuth] (Part 2 Section 5.2.2).
-//     [Client.Password] is not used.
 //   - The tokens are bound to a certificate, with Config.MutualTLS. DPoP does not replace it (Part 2 Section 5.2.3).
 //   - Config.RequestObjects signs the requests (Part 2 Section 5.2.3).
 //   - The flow is [WithHybridFlow] with [HybridCodeIDToken], or the authorization code flow with [ResponseModeJWT] (Part 2
 //     Section 5.2.2). With the first Config.RequireStateHash is set, so that the ID Token of the response must have an
 //     's_hash' (Part 2 Section 5.2.3.1).
 //   - Every signature is of 'PS256' or 'ES256' (Part 2 Section 8.6), which are the default of Config.PermittedSigningAlgs.
-//   - The redirect URI uses 'https' (Part 1 Section 5.2.2), and is not that of another server, so Config.SharedRedirectURI
-//     is not set (Part 1 Section 5.2.3). Config.AllowInsecureLoopback also permits a loopback host with 'http', for tests.
-//   - The metadata is that of the discovery document, and Config.DisableNonce is not set (Part 1 Section 5.2.3).
 //
-// Config.RequireFAPI1 cannot check these:
+// Neither setting can check these:
 //
 //   - That the response arrived at the redirect URI of the State (Part 1 Section 5.2.3), which the caller must.
 //   - Without the 'openid' scope, that the granted scopes are no more than those requested (Part 1 Section 5.2.3). The
 //     caller compares Result.GrantedScopes with Result.Scopes.
+//   - The size of a key which only a [jose.OpaqueSigner] has (Part 1 Section 5.2.4).
 //   - That the end user was authenticated well enough (Part 2 Section 5.2.3), which [WithRequiredACR] asks for.
 //   - The TLS versions and cipher suites of Config.HTTPClient (Part 2 Section 8.5), Config.Keys and a [NewHTTPClient].
 //
